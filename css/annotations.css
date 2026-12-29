@@ -1,0 +1,48 @@
+#annotations {
+  background: white;
+  color: #142338;
+  overflow: auto;
+  width: min(355px, 94vw);
+  padding: 6px;
+  border: 1px solid #cbd5dd;
+  border-radius: 8px;
+  box-shadow: 0 10px 24px #10223630;
+}
+#annotations .annotation-group {
+  font: 700 12px system-ui;
+  color: #087566;
+  padding: 10px 8px;
+  background: #eef6f4;
+}
+#annotations button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: 13px/1.4 system-ui;
+  color: #142338;
+  background: white;
+  padding: 6px 8px;
+  border: 0;
+  white-space: pre-wrap;
+  height: auto;
+}
+#annotations button:hover,
+#annotations button.active {
+  background: #d6efe9;
+  color: #075344;
+}
+.binderQuick {
+  display: flex;
+}
+#annotations .binderQuick button {
+  text-align: center;
+  font-weight: bold;
+  padding: 6px 2px;
+  flex: 1;
+}
+#annotations[popover] {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  max-height: 65vh;
+}
