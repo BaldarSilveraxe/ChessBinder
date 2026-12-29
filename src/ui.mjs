@@ -1,0 +1,1349 @@
+import { Chess } from "chess.js";
+import {
+  START,
+  MAX_COLLECTION_GAMES,
+  RESULTS,
+  DEFAULT_TAGS,
+  EXAMPLE,
+  DEFAULT_OPTIONS,
+} from "./constants.mjs";
+import {
+  node,
+  movePrefix,
+  moveName,
+  turnCaption,
+  walk,
+  mainline,
+  lastFrom,
+} from "./game-tree.mjs";
+import { parsePGN, parsePGNCollection, headerRead } from "./pgn-parser.mjs";
+import {
+  tagText,
+  annotatedPGN as serializeAnnotated,
+  rawPGN as serializeRaw,
+  movetext as serializeMoves,
+} from "./pgn-serializer.mjs";
+import { validatedMarker } from "./markers.mjs";
+import {
+  fence,
+  diagramBlock,
+  markdownParts as buildParts,
+  markdown as buildMarkdown,
+} from "./chessmarkdown.mjs";
+import {
+  collectionProjectData as makeProject,
+  collectionPGN,
+  gameState,
+  projectMarkdown as buildProjectMarkdown,
+  parseProjectMarkdown,
+  validateCollection,
+} from "./project.mjs";
+import {
+  alpha,
+  SHAPES,
+  esc,
+  diagram,
+  NAG_META,
+  nagSymbol,
+  movesFence,
+  gameFence,
+  applyFigurineNotation,
+} from "./notation.mjs";
+import { AutosaveStore } from "./storage.mjs";
+import {
+  safeFilename,
+  downloadFile,
+  copyText,
+  printWithTitle,
+} from "./export.mjs";
+
+const $ = (id) => document.getElementById(id);
+let games = [],
+  activeGame = 0,
+  pgnScope = "current",
+  root,
+  selected,
+  tags,
+  orientation = "white",
+  picked = null,
+  filename = "example",
+  undo = [],
+  redo = [],
+  previewMode = "preview",
+  commentMode = "after",
+  parserNote = "",
+  diagramNode = null,
+  options = { ...DEFAULT_OPTIONS };
+function status(s, error = false) {
+  $("status").textContent = s;
+  $("status").classList.toggle("error", error);
+}
+function error(e) {
+  status(e.message || String(e), true);
+}
+function currentChess(n = selected) {
+  return new Chess(n.fen);
+}
+function annotatedPGN() {
+  return serializeAnnotated(root, tags);
+}
+function rawPGN() {
+  return serializeRaw(root, tags);
+}
+function movetext() {
+  return serializeMoves(root, tags);
+}
+function markdownParts() {
+  return buildParts(root, tags, options);
+}
+function markdown() {
+  return buildMarkdown(root, tags, options);
+}
+// The existing editor aliases point at the active game's live tree. Capture
+// changes to the aliases (headers, selected move, board orientation) before
+// switching games or serializing the collection.
+function captureActive() {
+  if (games[activeGame])
+    Object.assign(games[activeGame], {
+      root,
+      tags,
+      selected,
+      orientation,
+      note: parserNote,
+    });
+}
+function allPGN(raw = false) {
+  captureActive();
+  return collectionPGN(games, raw);
+}
+function projectData() {
+  captureActive();
+  return makeProject({ games, activeGame, options, filename });
+}
+function projectMarkdown() {
+  return buildProjectMarkdown(projectData());
+}
+function snapshot() {
+  return JSON.stringify(projectData());
+}
+const RENDER_DELAY = 180;
+const SAVE_DELAY = 550;
+const MAX_SAVE_DELAY = 2000;
+let renderTimer = null,
+  saveTimer = null,
+  maxSaveTimer = null,
+  renderPending = false,
+  savePending = false;
+let previewValid = false;
+const autosave = new AutosaveStore({ onChange: showAutosave });
+function showAutosave(state) {
+  const el = $("autosave-status"),
+    labels = {
+      initial: "Starting…",
+      saved: "Autosaved",
+      unsaved: "Unsaved changes",
+      failed: "Autosave failed",
+      recovery: "Recovery required",
+    };
+  el.textContent = labels[state.mode] || "Unsaved changes";
+  el.dataset.state = state.mode;
+  el.title =
+    state.reason ||
+    (state.savedAt
+      ? "Saved in browser at " + new Date(state.savedAt).toLocaleTimeString()
+      : "Browser autosave");
+  $("retry-autosave").hidden = state.mode !== "failed";
+  const visible = state.mode === "recovery" || state.mode === "failed";
+  $("recovery-panel").hidden = !visible;
+  $("recovery-panel").classList.toggle(
+    "storage-error",
+    state.mode === "failed",
+  );
+  $("recovery-message").textContent =
+    state.reason +
+    (state.mode === "recovery"
+      ? " The existing autosave has not been overwritten. " +
+        (state.backupKey
+          ? "A separate browser recovery backup was made."
+          : "No separate browser backup could be made; download the original recovery data before replacing it.")
+      : "");
+  $("download-recovery").hidden = !state.hasRecovery;
+  $("resume-autosave").hidden = !state.blocked || state.accessUnknown;
+}
+function queueAutosave() {
+  autosave.markDirty();
+  savePending = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => flushAutosave(), SAVE_DELAY);
+  if (!maxSaveTimer)
+    maxSaveTimer = setTimeout(() => flushAutosave(), MAX_SAVE_DELAY);
+}
+function stopSaveTimers() {
+  clearTimeout(saveTimer);
+  clearTimeout(maxSaveTimer);
+  saveTimer = maxSaveTimer = null;
+}
+function flushAutosave(force = false) {
+  stopSaveTimers();
+  if (!root || (!savePending && !force)) return !autosave.dirty;
+  savePending = false;
+  if (autosave.blocked) return false;
+  try {
+    return autosave.save(snapshot());
+  } catch (e) {
+    autosave.dirty = true;
+    autosave.notify(
+      "failed",
+      "Could not serialize the autosave: " +
+        (e.message || e) +
+        ". Save the project manually if possible.",
+    );
+    return false;
+  }
+}
+function queueCommentRender() {
+  renderPending = true;
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(flushCommentRender, RENDER_DELAY);
+}
+function flushCommentRender() {
+  clearTimeout(renderTimer);
+  renderTimer = null;
+  if (!renderPending) return;
+  renderPending = false;
+  renderTree();
+  renderOutputs();
+}
+function flushPending() {
+  flushCommentRender();
+  flushAutosave();
+}
+function archiveDownload() {
+  if (autosave.recoveryRaw === null) {
+    status("No recovery data is currently available.", true);
+    return;
+  }
+  downloadFile(
+    autosave.recoveryRaw,
+    "chesspgn-recovery-" + new Date().toISOString().slice(0, 10) + ".json",
+    "application/json",
+  );
+  status(
+    "Recovery data download started. Keep this file before replacing the saved project.",
+  );
+}
+function downloadLastRecovery() {
+  try {
+    const storage = localStorage,
+      keys = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith("chessBinderPGNProjectV0.recovery.")) keys.push(k);
+    }
+    keys.sort();
+    const k = keys.at(-1);
+    if (!k) {
+      status("No browser recovery backup was found.");
+      return;
+    }
+    downloadFile(
+      storage.getItem(k),
+      "chesspgn-recovery-backup.json",
+      "application/json",
+    );
+    status("Recovery backup download started.");
+  } catch (e) {
+    error(e);
+  }
+}
+function resumeAutosave() {
+  const state = autosave.state();
+  const msg = state.backupKey
+    ? "A separate recovery backup exists. Replace the previous autosave with the current game and resume autosave?"
+    : state.hasRecovery
+      ? "No separate browser backup is available. Have you downloaded the recovery data? Confirm only if it is safe to replace the original autosave with the current game."
+      : "Replace the previous browser autosave with the current game and resume autosave?";
+  if (!confirm(msg)) return;
+  stopSaveTimers();
+  savePending = false;
+  autosave.resume(snapshot(), { allowUnbacked: !state.backupKey });
+  if (autosave.mode === "saved") status("Autosave resumed.");
+}
+function activateGame(index) {
+  activeGame = index;
+  const g = games[index];
+  ({ root, tags, selected, orientation, note: parserNote } = g);
+  picked = null;
+  diagramNode = null;
+}
+function restore(data) {
+  const restored = validateCollection(data); // validate EVERY game before changing state
+  games = restored.games;
+  activateGame(restored.activeGame);
+  if (games.length === 1) pgnScope = "current";
+  options = { ...DEFAULT_OPTIONS };
+  for (const k of Object.keys(options))
+    if (typeof data.options?.[k] === "boolean") options[k] = data.options[k];
+  filename = typeof data.filename === "string" ? data.filename : "game";
+  syncOptions();
+}
+function pushHistory(stack, value) {
+  stack.push(value);
+  // Keep the last undo even for a large collection; otherwise cap memory.
+  let total = stack.reduce((sum, item) => sum + item.length, 0);
+  while (stack.length > 1 && (stack.length > 60 || total > 16000000))
+    total -= stack.shift().length;
+}
+function checkpoint() {
+  pushHistory(undo, snapshot());
+  redo = [];
+}
+function beginChange() {
+  checkpoint();
+}
+function changed(message) {
+  renderPending = false;
+  clearTimeout(renderTimer);
+  renderTimer = null;
+  render();
+  queueAutosave();
+  status(message);
+}
+function replaceGames(parsed, name) {
+  games = parsed.map((p) => gameState(p));
+  pgnScope = "current";
+  filename = name || "game";
+  activateGame(0);
+}
+function loadPGN(input, name) {
+  replaceGames(parsePGNCollection(input), name);
+}
+function checkAppend(count) {
+  if (games.length + count > MAX_COLLECTION_GAMES)
+    throw Error(
+      "Collections are limited to " + MAX_COLLECTION_GAMES + " games.",
+    );
+}
+function appendGames(parsed) {
+  checkAppend(parsed.length);
+  captureActive();
+  const first = games.length;
+  games.push(...parsed.map((p) => gameState(p)));
+  activateGame(first);
+}
+function switchGame(index) {
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= games.length ||
+    index === activeGame
+  )
+    return;
+  flushPending();
+  captureActive();
+  activateGame(index);
+  render();
+  $("output-text").scrollTop = $("preview-scroll").scrollTop = 0;
+  queueAutosave();
+  status("Game " + (activeGame + 1) + " of " + games.length + ".");
+}
+function choose(n) {
+  flushCommentRender();
+  selected = n;
+  picked = null;
+  renderSelection();
+  queueAutosave();
+}
+function boardSquare(square) {
+  let chess = currentChess(),
+    p = chess.get(square);
+  if (picked === square) {
+    picked = null;
+    renderBoard();
+    return;
+  }
+  if (picked) {
+    let legal = chess
+      .moves({ square: picked, verbose: true })
+      .filter((m) => m.to === square);
+    if (legal.length) {
+      let promotion =
+        legal.length > 1
+          ? prompt("Promote to Q, R, B or N:", "Q")?.toLowerCase()
+          : legal[0].promotion;
+      if (legal.length > 1 && !["q", "r", "b", "n"].includes(promotion)) {
+        status("Promotion cancelled.");
+        return;
+      }
+      let m = chess.move({
+        from: picked,
+        to: square,
+        ...(promotion ? { promotion } : {}),
+      });
+      let existing = selected.children.find(
+        (x) =>
+          x.move.from === m.from &&
+          x.move.to === m.to &&
+          x.move.promotion === (m.promotion || null),
+      );
+      if (existing) {
+        choose(existing);
+        return;
+      }
+      beginChange();
+      let n = node(chess.fen(), selected, {
+        san: m.san,
+        from: m.from,
+        to: m.to,
+        promotion: m.promotion || null,
+      });
+      selected.children.push(n);
+      selected = n;
+      picked = null;
+      changed("Added " + moveName(n) + ".");
+      return;
+    }
+  }
+  picked = p && p.color === chess.turn() ? square : null;
+  renderBoard();
+}
+function renderBoard() {
+  const chess = currentChess();
+  const target = picked
+    ? new Set(chess.moves({ square: picked, verbose: true }).map((m) => m.to))
+    : new Set();
+  const flip = orientation === "black";
+  let buf = "";
+  for (let r = 0; r < 8; r++)
+    for (let c = 0; c < 8; c++) {
+      let square = alpha[flip ? 7 - c : c] + (flip ? r + 1 : 8 - r),
+        p = chess.get(square),
+        piece = p ? (p.color === "w" ? p.type.toUpperCase() : p.type) : "";
+      let cl = ["square", (r + c) % 2 ? "dark" : "light"];
+      if (
+        selected.move &&
+        (selected.move.from === square || selected.move.to === square)
+      )
+        cl.push("last");
+      if (square === picked) cl.push("selected");
+      if (target.has(square)) cl.push("target");
+      buf +=
+        '<button type="button" class="' +
+        cl.join(" ") +
+        '" data-square="' +
+        square +
+        '" aria-label="' +
+        square +
+        (p ? " " + (p.color === "w" ? "White" : "Black") + " " + p.type : "") +
+        '">' +
+        (piece
+          ? '<svg viewBox="0 0 33.75 33.75" aria-hidden="true">' +
+            SHAPES[piece] +
+            "</svg>"
+          : "") +
+        (options.coordinates && c === 0
+          ? '<span class="coord rank">' + square[1] + "</span>"
+          : "") +
+        (options.coordinates && r === 7
+          ? '<span class="coord file">' + square[0] + "</span>"
+          : "") +
+        "</button>";
+    }
+  $("board").innerHTML = buf;
+  $("position").textContent =
+    turnCaption(selected.fen) +
+    (chess.isCheckmate()
+      ? " · Checkmate"
+      : chess.isCheck()
+        ? " · Check"
+        : chess.isStalemate()
+          ? " · Stalemate"
+          : "");
+}
+function textNag(s) {
+  return NAG_META[s] ? nagSymbol(s) : esc("$" + s);
+}
+function markerButton(n) {
+  return (
+    '<button type="button" class="marker" data-marker-node="' +
+    n.id +
+    '" title="' +
+    esc("Edit diagram (FEN) — " + n.marker.caption) +
+    '" aria-label="' +
+    esc("Edit diagram for " + moveName(n)) +
+    '">▣ FEN</button>'
+  );
+}
+function treeLine(n, siblings = true) {
+  let b = "";
+  while (n) {
+    b += '<span class="num">' + movePrefix(n) + "</span> ";
+    if (n.before) b += '<span class="comment">' + esc(n.before) + " </span>";
+    b +=
+      '<button class="move' +
+      (n === selected ? " selected" : "") +
+      '" data-node="' +
+      n.id +
+      '">' +
+      esc(n.move.san) +
+      n.nags.map(textNag).join("") +
+      "</button>";
+    if (n.marker) b += markerButton(n);
+    if (n.after) b += ' <span class="comment">' + esc(n.after) + "</span>";
+    b += " ";
+    if (siblings)
+      for (const v of n.parent.children.slice(1))
+        b += '<div class="variant">' + treeLine(v, false) + "</div>";
+    n = n.children[0];
+    siblings = true;
+  }
+  return b;
+}
+function renderTree() {
+  let t = $("tree"),
+    old = t.scrollTop;
+  t.innerHTML =
+    '<button class="move' +
+    (root === selected ? " selected" : "") +
+    '" data-node="' +
+    root.id +
+    '">Start</button>' +
+    (root.marker ? markerButton(root) : "") +
+    (root.after
+      ? ' <span class="comment">' + esc(root.after) + "</span>"
+      : "") +
+    "<div>" +
+    (root.children.length
+      ? treeLine(root.children[0])
+      : '<span class="comment">Play a move to begin.</span>') +
+    "</div>";
+  if (options.figurine) applyFigurineNotation(t);
+  t.scrollTop = old;
+  let cur = t.querySelector(".move.selected");
+  if (cur) {
+    let a = cur.getBoundingClientRect(),
+      b = t.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) t.scrollTop += a.top - b.top - 12;
+  }
+}
+function setCommentTab(mode) {
+  const hasMove = Boolean(selected.parent);
+  commentMode = mode === "before" && hasMove ? "before" : "after";
+  $("before-comment-tab").disabled = !hasMove;
+  for (const k of ["before", "after"]) {
+    const active = commentMode === k;
+    const tab = $(k + "-comment-tab");
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(k + "-comment-panel").hidden = !active;
+  }
+}
+function renderSelection() {
+  renderBoard();
+  renderTree();
+  $("selected-label").textContent = moveName(selected);
+  $("before").value = selected.before;
+  $("before").disabled = !selected.parent;
+  $("after").value = selected.after;
+  setCommentTab(commentMode);
+  $("promote").disabled = !selected.parent || mainline(selected);
+  $("delete-line").disabled = !selected.parent;
+  $("diagram-button").hidden = Boolean(selected.marker);
+  $("remove-diagram").hidden = !selected.marker;
+  $("current-nags").textContent = selected.nags.map((n) => "$" + n).join(" ");
+  for (const x of document.querySelectorAll("[data-nag]")) {
+    x.classList.toggle("active", selected.nags.includes(+x.dataset.nag));
+    x.disabled = !selected.parent;
+  }
+
+  document.querySelector('[data-action="add-nag"]').disabled = !selected.parent;
+  document.querySelector('[data-action="clear-nags"]').disabled =
+    !selected.nags.length;
+}
+function ensurePreview() {
+  if (previewValid) return;
+  let parts = markdownParts(),
+    count = 0;
+  $("preview").innerHTML = parts
+    .map((p) =>
+      p.type === "game"
+        ? gameFence(p.text)
+        : p.type === "moves"
+          ? movesFence(p.text)
+          : p.type === "heading"
+            ? "<h3>" + esc(p.text) + "</h3>"
+            : diagram(p.data, ++count),
+    )
+    .join("");
+  if (options.figurine) applyFigurineNotation($("preview"));
+  previewValid = true;
+}
+function renderOutputs() {
+  previewValid = false;
+  renderOutputMode();
+}
+function preparePrint() {
+  flushPending();
+  ensurePreview();
+  $("print-document").innerHTML = $("preview").innerHTML;
+  $("print-document").classList.toggle("two-columns", options.twoColumns);
+}
+function renderOutputMode() {
+  const isPreview = previewMode === "preview",
+    out = $("output-text");
+  $("preview-scroll").hidden = !isPreview;
+  out.hidden = isPreview;
+  for (const mode of ["preview", "source", "annotated", "raw"]) {
+    const tab = $(mode + "-tab"),
+      active = mode === previewMode;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  out.setAttribute("aria-labelledby", previewMode + "-tab");
+  if (isPreview) ensurePreview();
+  else {
+    const text =
+      previewMode === "source"
+        ? markdown()
+        : previewMode === "annotated"
+          ? pgnScope === "all" && games.length > 1
+            ? allPGN()
+            : annotatedPGN()
+          : pgnScope === "all" && games.length > 1
+            ? allPGN(true)
+            : rawPGN();
+    if (out.textContent !== text) out.textContent = text;
+  }
+  let count = 0;
+  walk(root, (n) => {
+    if (n.marker) count++;
+  });
+  const isPGN = previewMode === "annotated" || previewMode === "raw";
+  $("pgn-scope-bar").hidden = games.length < 2 || !isPGN;
+  $("pgn-scope").value = pgnScope;
+  const scopeLabel =
+    games.length > 1
+      ? (isPGN && pgnScope === "all"
+          ? "All " + games.length + " games"
+          : "Game " + (activeGame + 1) + " of " + games.length) + " · "
+      : "";
+  $("output-info").textContent =
+    scopeLabel +
+    (previewMode === "raw"
+      ? "Mainline only · no comments, NAGs or variations"
+      : previewMode === "annotated"
+        ? "Comments, NAGs and variations · no diagram markers"
+        : count +
+          " diagram" +
+          (count === 1 ? "" : "s") +
+          " · " +
+          (isPreview ? "ChessMarkdown preview" : "ChessMarkdown source"));
+}
+function savePDF() {
+  preparePrint();
+  status("In the print dialog, select Save as PDF.");
+  printWithTitle(exportBase(false));
+}
+function gameLabel(g) {
+  return (g.tags.White || "White") + " — " + (g.tags.Black || "Black");
+}
+function renderCollection() {
+  captureActive();
+  const multiple = games.length > 1;
+  $("collection-bar").hidden = !multiple;
+  $("game-count").textContent =
+    "Game " + (activeGame + 1) + " of " + games.length;
+  const select = $("game-select");
+  select.replaceChildren(
+    ...games.map((g, i) => {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent =
+        i + 1 + ". " + gameLabel(g) + " · " + (g.tags.Result || "*");
+      return opt;
+    }),
+  );
+  select.value = String(activeGame);
+  $("previous-game").disabled = activeGame === 0;
+  $("next-game").disabled = activeGame === games.length - 1;
+  for (const button of document.querySelectorAll('[data-action="remove-game"]'))
+    button.disabled = !multiple;
+  for (const el of document.querySelectorAll("[data-multi-only]"))
+    el.hidden = !multiple;
+  for (const el of document.querySelectorAll("[data-current-label]"))
+    el.textContent =
+      el.dataset.currentLabel +
+      (multiple ? " — current game" : "") +
+      (el.dataset.ellipsis ? "…" : "");
+  for (const el of document.querySelectorAll("[data-project-label]"))
+    el.textContent =
+      el.dataset.projectLabel +
+      (multiple ? " — all games" : "") +
+      (el.dataset.ellipsis ? "…" : "");
+}
+function render() {
+  renderCollection();
+  let w = tags.White || "White",
+    b = tags.Black || "Black";
+  $("players").textContent = w + " — " + b;
+  $("game-meta").textContent =
+    [tags.Opening, tags.ECO, tags.Result].filter(Boolean).join(" · ") ||
+    "Standard chess";
+  $("docname").textContent = filename;
+  renderSelection();
+  renderOutputs();
+  document.querySelector('[data-action="undo"]').disabled = !undo.length;
+  document.querySelector('[data-action="redo"]').disabled = !redo.length;
+}
+function syncCommentSpellcheck() {
+  const enabled = options.spellcheckComments;
+  $("spellcheck-comments").checked = enabled;
+  $("before").spellcheck = enabled;
+  $("after").spellcheck = enabled;
+}
+function syncOptions() {
+  syncCommentSpellcheck();
+  $("figurine").checked = options.figurine;
+  $("coordinates").checked = options.coordinates;
+  $("two-columns").checked = options.twoColumns;
+  $("include-header").checked = options.includeHeader;
+}
+function changeNag(code) {
+  if (!selected.parent) throw Error("Select a move first.");
+  beginChange();
+  if (selected.nags.includes(code))
+    selected.nags = selected.nags.filter((x) => x !== code);
+  else {
+    if (code >= 1 && code <= 6)
+      selected.nags = selected.nags.filter((x) => x < 1 || x > 6);
+    if (code >= 10 && code <= 21)
+      selected.nags = selected.nags.filter((x) => x < 10 || x > 21);
+    selected.nags.push(code);
+  }
+  changed("Annotation updated.");
+}
+function initNags() {
+  for (const [id, codes] of [
+    ["quality", parent.binder.quick[0]],
+    ["evaluation", parent.binder.quick[1]],
+  ])
+    $(id).innerHTML = codes
+      .map(
+        (n) =>
+          '<button data-nag="' +
+          n +
+          '" title="' +
+          esc(NAG_META[n].label) +
+          '">' +
+          nagSymbol(n) +
+          "</button>",
+      )
+      .join("");
+  parent.binder.fill($("annotations"));
+}
+function openDiagram() {
+  diagramNode = selected;
+  let m = selected.marker || {
+    caption: turnCaption(selected.fen),
+    orientation,
+    size: 350,
+    coordinates: options.coordinates,
+  };
+  $("diagram-fen").value = selected.fen;
+  $("diagram-caption").value = m.caption;
+  $("diagram-orientation").value = m.orientation;
+  $("diagram-size").value = m.size;
+  $("diagram-coords").checked = m.coordinates !== false;
+  $("diagram-arrows").value = m.arrows || "";
+  $("diagram-highlights").value = m.highlight || "";
+  $("diagram-circles").value = m.circles || "";
+  $("diagram-dialog").showModal();
+}
+function exportBase(all = false) {
+  return (
+    safeFilename(filename) +
+    (games.length > 1 ? (all ? "-all-games" : "-game-" + (activeGame + 1)) : "")
+  );
+}
+function download(body, ext, type = "text/plain", scope = "current") {
+  const name =
+    (scope === "project"
+      ? safeFilename(filename)
+      : exportBase(scope === "all")) + ext;
+  downloadFile(body, name, type);
+  status("Download started: " + name + ".");
+}
+async function copy(body, label) {
+  await copyText(body);
+  status(label + " copied.");
+}
+function confirmReplace() {
+  return confirm(
+    "Replace " +
+      (games.length > 1
+        ? "the current collection of " + games.length + " games"
+        : "the current game") +
+      "? Save a project first to retain annotations and diagram markers.",
+  );
+}
+function action(a) {
+  flushPending();
+  switch (a) {
+    case "retry-autosave": {
+      stopSaveTimers();
+      savePending = false;
+      autosave.retry(snapshot());
+      break;
+    }
+    case "download-recovery":
+      archiveDownload();
+      break;
+    case "download-last-recovery":
+      downloadLastRecovery();
+      break;
+    case "resume-autosave":
+      resumeAutosave();
+      break;
+    case "new":
+      if (!confirmReplace()) return;
+      beginChange();
+      loadPGN(tagText(DEFAULT_TAGS) + "\n\n*", "untitled");
+      changed("New game.");
+      break;
+    case "add-game":
+      checkAppend(1);
+      beginChange();
+      appendGames([parsePGN(tagText(DEFAULT_TAGS) + "\n\n*")]);
+      changed("Added game " + (activeGame + 1) + ".");
+      break;
+    case "remove-game":
+      if (games.length <= 1) return;
+      if (
+        !confirm(
+          "Remove game " +
+            (activeGame + 1) +
+            " (" +
+            gameLabel(games[activeGame]) +
+            ") and its annotations? Undo can restore it.",
+        )
+      )
+        return;
+      beginChange();
+      games.splice(activeGame, 1);
+      activateGame(Math.min(activeGame, games.length - 1));
+      if (games.length === 1) pgnScope = "current";
+      changed("Game removed. " + games.length + " remaining.");
+      break;
+    case "previous-game":
+      switchGame(activeGame - 1);
+      break;
+    case "next-game":
+      switchGame(activeGame + 1);
+      break;
+    case "append-pgn":
+      $("append-file").click();
+      break;
+    case "demo":
+      if (!confirmReplace()) return;
+      beginChange();
+      loadPGN(EXAMPLE, "example");
+      let b = root.children[0].children[0].children[0];
+      b.marker = validatedMarker(b, {
+        caption: "Black to move",
+        orientation: "white",
+        size: 300,
+        coordinates: true,
+      });
+      choose(b);
+      changed("Example loaded.");
+      break;
+    case "open":
+      $("file").click();
+      break;
+    case "paste-pgn":
+      $("paste-text").value = "";
+      $("append-paste").checked = false;
+      $("paste-dialog").showModal();
+      $("paste-text").focus();
+      break;
+    case "import-paste": {
+      const text = $("paste-text").value;
+      if (!text.trim()) throw Error("Paste a PGN game first.");
+      const parsed = parsePGNCollection(text);
+      const append = $("append-paste").checked;
+      if (append) checkAppend(parsed.length);
+      if (!append && !confirmReplace()) return;
+      beginChange();
+      if (append) appendGames(parsed);
+      else replaceGames(parsed, "imported-game");
+      $("paste-dialog").close();
+      changed(
+        parsed.length === 1 && !append
+          ? "PGN imported."
+          : (append ? "Appended " : "Imported ") + parsed.length + " game(s).",
+      );
+      break;
+    }
+
+    case "first":
+      choose(root);
+      break;
+    case "prev":
+      if (selected.parent) choose(selected.parent);
+      break;
+    case "next":
+      if (selected.children.length) choose(selected.children[0]);
+      break;
+    case "last":
+      choose(lastFrom(selected));
+      break;
+    case "flip":
+      orientation = orientation === "white" ? "black" : "white";
+      picked = null;
+      renderBoard();
+      queueAutosave();
+      break;
+    case "headers":
+      $("headers-text").value = tagText(tags);
+      $("headers-dialog").showModal();
+      break;
+    case "apply-headers": {
+      let p = headerRead($("headers-text").value);
+      if (p.movetext.trim())
+        throw Error("Header editor accepts tag pairs only.");
+      if (
+        (p.tags.FEN || "") !== (tags.FEN || "") ||
+        (p.tags.SetUp || "") !== (tags.SetUp || "")
+      )
+        throw Error("Import a new PGN to change the starting position.");
+      if (p.tags.Result && !RESULTS.includes(p.tags.Result))
+        throw Error("Invalid result.");
+      if (p.tags.Variant && !/^(standard|chess|normal)$/i.test(p.tags.Variant))
+        throw Error("Only standard chess is supported.");
+      beginChange();
+      tags = Object.assign(Object.create(null), DEFAULT_TAGS, p.tags);
+      $("headers-dialog").close();
+      changed("Game headers updated.");
+      break;
+    }
+    case "undo": {
+      if (!undo.length) return;
+      let present = snapshot();
+      restore(JSON.parse(undo.at(-1)));
+      undo.pop();
+      pushHistory(redo, present);
+      changed("Undo.");
+      break;
+    }
+    case "redo": {
+      if (!redo.length) return;
+      let present = snapshot();
+      restore(JSON.parse(redo.at(-1)));
+      redo.pop();
+      pushHistory(undo, present);
+      changed("Redo.");
+      break;
+    }
+    case "promote": {
+      if (!selected.parent) return;
+      beginChange();
+      let n = selected;
+      while (n.parent) {
+        let arr = n.parent.children;
+        let i = arr.indexOf(n);
+        if (i > 0) {
+          arr.splice(i, 1);
+          arr.unshift(n);
+        }
+        n = n.parent;
+      }
+      changed("Line promoted to mainline.");
+      break;
+    }
+    case "delete-line":
+      if (
+        !selected.parent ||
+        !confirm(
+          "Delete this move and all its continuation(s), comments and diagram markers?",
+        )
+      )
+        return;
+      beginChange();
+      let p = selected.parent;
+      p.children = p.children.filter((x) => x !== selected);
+      selected = p;
+      picked = null;
+      changed("Line deleted.");
+      break;
+    case "add-nag":
+      {
+        const menu = $("annotations");
+        const anchor = document
+          .querySelector('[data-action="add-nag"]')
+          .getBoundingClientRect();
+        menu.showPopover();
+        menu.style.left =
+          Math.max(0, Math.min(innerWidth - menu.offsetWidth, anchor.left)) +
+          "px";
+        menu.style.top =
+          Math.max(
+            0,
+            Math.min(innerHeight - menu.offsetHeight, anchor.bottom),
+          ) + "px";
+      }
+      break;
+    case "clear-nags":
+      if (selected.nags.length) {
+        beginChange();
+        selected.nags = [];
+        changed("Annotations cleared.");
+      }
+      break;
+    case "diagram":
+      openDiagram();
+      break;
+    case "apply-diagram": {
+      if (!diagramNode) throw Error("No position selected.");
+      let marker = validatedMarker(diagramNode, {
+        caption: $("diagram-caption").value,
+        orientation: $("diagram-orientation").value,
+        size: Number($("diagram-size").value),
+        coordinates: $("diagram-coords").checked,
+        arrows: $("diagram-arrows").value,
+        highlight: $("diagram-highlights").value,
+        circles: $("diagram-circles").value,
+      });
+      beginChange();
+      diagramNode.marker = marker;
+      $("diagram-dialog").close();
+      changed("Diagram marker saved.");
+      break;
+    }
+    case "remove-diagram":
+      if (selected.marker) {
+        beginChange();
+        selected.marker = null;
+        changed("Diagram marker removed.");
+      }
+      break;
+    case "save-pgn":
+      download(annotatedPGN(), ".pgn", "application/x-chess-pgn");
+      break;
+    case "save-raw-pgn":
+      download(rawPGN(), "-raw.pgn", "application/x-chess-pgn");
+      break;
+    case "save-all-pgn":
+      download(allPGN(), ".pgn", "application/x-chess-pgn", "all");
+      break;
+    case "save-all-raw-pgn":
+      download(allPGN(true), "-raw.pgn", "application/x-chess-pgn", "all");
+      break;
+    case "save-md":
+      download(markdown(), ".md", "text/markdown");
+      break;
+    case "save-project":
+      download(projectMarkdown(), ".chesspgn.md", "text/markdown", "project");
+      break;
+    case "save-pdf":
+      savePDF();
+      break;
+    case "copy-pgn":
+      return copy(annotatedPGN(), "Annotated PGN");
+    case "copy-raw-pgn":
+      return copy(rawPGN(), "Raw PGN");
+    case "copy-all-pgn":
+      return copy(allPGN(), "All annotated games");
+    case "copy-all-raw-pgn":
+      return copy(allPGN(true), "All raw games");
+    case "copy-game":
+      return copy(fence("game", tagText(tags)), "Game header");
+    case "copy-moves":
+      return copy(fence("moves", movetext()), "Moves block");
+    case "send-game":
+      return parent.appendStudy(markdown());
+    case "send-position":
+      return parent.appendStudy(fence("chess", diagramBlock(selected)));
+    case "copy-position":
+      return copy(fence("chess", diagramBlock(selected)), "Chess diagram");
+    case "copy-md":
+      return copy(markdown(), "ChessMarkdown");
+    case "preview":
+    case "source":
+    case "annotated":
+    case "raw":
+      previewMode = a;
+      renderOutputMode();
+      $("output-text").scrollTop = 0;
+      $("preview-scroll").scrollTop = 0;
+      break;
+    case "help":
+      $("help-dialog").showModal();
+      break;
+    case "licenses":
+      $("licenses-dialog").showModal();
+      break;
+    case "close-dialog":
+      document.querySelector("dialog[open]")?.close();
+      break;
+  }
+}
+function guarded(fn) {
+  try {
+    let v = fn();
+    if (v && typeof v.catch === "function") v.catch(error);
+  } catch (e) {
+    error(e);
+    if (document.querySelector("dialog[open]")) alert(e.message);
+  }
+}
+document.addEventListener("click", (e) => {
+  let b = e.target.closest("button");
+  if (!b) return;
+  let a = b.dataset.action;
+  if (a) {
+    b.closest("details")?.removeAttribute("open");
+    guarded(() => action(a));
+    return;
+  }
+  if (b.dataset.square)
+    guarded(() => {
+      flushPending();
+      boardSquare(b.dataset.square);
+    });
+  if (b.dataset.nag)
+    guarded(() => {
+      flushPending();
+      changeNag(+b.dataset.nag);
+    });
+  if (b.dataset.markerNode || b.dataset.node) {
+    let n = null;
+    const id = Number(b.dataset.markerNode || b.dataset.node);
+    walk(root, (x) => {
+      if (x.id === id) n = x;
+    });
+    if (n) {
+      choose(n);
+      if (b.dataset.markerNode && n.marker) guarded(openDiagram);
+    }
+  }
+});
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll(
+    ".topbar details[open],.output-menu[open]",
+  ))
+    if (!d.contains(e.target)) d.open = false;
+});
+document.querySelectorAll(".topbar details,.output-menu").forEach((d) =>
+  d.addEventListener("toggle", () => {
+    if (d.open)
+      document.querySelectorAll(".topbar details,.output-menu").forEach((x) => {
+        if (x !== d) x.open = false;
+      });
+  }),
+);
+for (const k of ["before", "after"]) {
+  $(k + "-comment-tab").addEventListener("click", () => setCommentTab(k));
+}
+// Arrow keys move between comment tabs instead of navigating the chess game.
+document.querySelector(".comment-tabs").addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const next =
+    e.key === "Home"
+      ? "before"
+      : e.key === "End"
+        ? "after"
+        : commentMode === "before"
+          ? "after"
+          : "before";
+  setCommentTab(next);
+  $(commentMode + "-comment-tab").focus();
+});
+for (const k of ["before", "after"]) {
+  let session = null;
+  $(k).addEventListener("focus", () => {
+    session = null;
+  });
+  const commit = () =>
+    guarded(() => {
+      const value = $(k).value;
+      if (value === selected[k]) return;
+      if (session !== selected) {
+        beginChange();
+        session = selected;
+      }
+      selected[k] = value;
+      previewValid = false;
+      queueCommentRender();
+      queueAutosave();
+      document.querySelector('[data-action="undo"]').disabled = false;
+      document.querySelector('[data-action="redo"]').disabled = true;
+      status("Comment updated.");
+    });
+  $(k).addEventListener("input", commit);
+  $(k).addEventListener("change", commit);
+}
+for (const [id, k] of [
+  ["figurine", "figurine"],
+  ["coordinates", "coordinates"],
+  ["two-columns", "twoColumns"],
+  ["include-header", "includeHeader"],
+])
+  $(id).addEventListener("change", () => {
+    flushPending();
+    options[k] = $(id).checked;
+    render();
+    queueAutosave();
+  });
+// Editor-only preference: no PGN or preview rebuild is required.
+$("spellcheck-comments").addEventListener("change", () => {
+  options.spellcheckComments = $("spellcheck-comments").checked;
+  syncCommentSpellcheck();
+  queueAutosave();
+});
+$("file").addEventListener("change", async () => {
+  let f = $("file").files[0];
+  $("file").value = "";
+  if (!f) return;
+  try {
+    const native = /\.(?:chesspgn\.md|cbpgn|json)$/i.test(f.name);
+    if (f.size > (native ? 20000000 : 5000000))
+      throw Error("File exceeds " + (native ? "20" : "5") + " MB.");
+    let text = await f.text();
+    flushPending();
+    if (!confirmReplace()) return;
+    let saved = snapshot();
+    if (
+      f.name.toLowerCase().endsWith(".md") ||
+      /^\s*# ChessPGNMarkdown\s*$/m.test(text)
+    ) {
+      restore(parseProjectMarkdown(text));
+      filename = safeFilename(f.name);
+    } else if (
+      f.name.toLowerCase().endsWith(".cbpgn") ||
+      /^\s*\{\s*"format"\s*:/.test(text)
+    ) {
+      restore(JSON.parse(text));
+      filename = safeFilename(f.name);
+    } else loadPGN(text, safeFilename(f.name));
+    pushHistory(undo, saved);
+    redo = [];
+    changed("Opened " + f.name + ".");
+  } catch (e) {
+    error(e);
+  }
+});
+$("append-file").addEventListener("change", async () => {
+  const f = $("append-file").files[0];
+  $("append-file").value = "";
+  if (!f) return;
+  try {
+    if (f.size > 5000000) throw Error("PGN file exceeds 5 MB.");
+    const parsed = parsePGNCollection(await f.text());
+    checkAppend(parsed.length);
+    flushPending();
+    beginChange();
+    appendGames(parsed);
+    changed("Appended " + parsed.length + " game(s).");
+  } catch (e) {
+    error(e);
+  }
+});
+$("game-select").addEventListener("change", () =>
+  guarded(() => switchGame(Number($("game-select").value))),
+);
+$("pgn-scope").addEventListener("change", () => {
+  pgnScope = $("pgn-scope").value === "all" ? "all" : "current";
+  renderOutputMode();
+  $("output-text").scrollTop = 0;
+});
+document.querySelector(".output-tabs").addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  let modes = ["preview", "source", "annotated", "raw"],
+    idx = modes.indexOf(previewMode);
+  idx =
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? 3
+        : (idx + (e.key === "ArrowLeft" ? 3 : 1)) % 4;
+  e.preventDefault();
+  e.stopPropagation();
+  action(modes[idx]);
+  $(modes[idx] + "-tab").focus();
+});
+document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    guarded(() => action("save-project"));
+    return;
+  }
+  if (
+    /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) ||
+    e.target.isContentEditable ||
+    e.target.closest?.(".right")
+  )
+    return;
+  let a = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[
+    e.key
+  ];
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")
+    a = e.shiftKey ? "redo" : "undo";
+  if (a) {
+    e.preventDefault();
+    guarded(() => action(a));
+  }
+});
+
+// Lifecycle: save dirty model synchronously if the browser gives us a lifecycle event.
+window.addEventListener("beforeprint", preparePrint);
+window.addEventListener("pagehide", () => {
+  if (autosave.dirty || savePending) flushAutosave(true);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && (autosave.dirty || savePending))
+    flushAutosave(true);
+});
+window.addEventListener("beforeunload", (e) => {
+  if ((autosave.dirty || savePending) && !flushAutosave(true)) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+initNags();
+const bootResult = autosave.boot((data) => {
+  restore(data);
+  render();
+});
+if (bootResult !== "restored") {
+  options = { ...DEFAULT_OPTIONS };
+  orientation = "white";
+  if (bootResult === "empty") {
+    loadPGN(EXAMPLE, "example");
+    const b = root.children[0].children[0].children[0];
+    b.marker = validatedMarker(b, {
+      caption: "Black to move",
+      orientation: "white",
+      size: 300,
+      coordinates: true,
+    });
+    selected = b;
+    syncOptions();
+    render();
+    queueAutosave();
+    flushAutosave();
+  } else {
+    loadPGN(tagText(DEFAULT_TAGS) + "\n\n*", "recovery-draft");
+    syncOptions();
+    render();
+    autosave.dirty = false;
+    status(
+      "Temporary game loaded. Your previous browser data is protected.",
+      true,
+    );
+  }
+}

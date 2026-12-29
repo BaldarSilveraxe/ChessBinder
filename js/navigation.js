@@ -20,6 +20,9 @@ function route() {
   if (key !== "home" && !frames[key]) {
     const frame = (frames[key] = document.createElement("iframe"));
     frame.title = document.title;
+    frame.addEventListener("load", () => {
+      frame.dataset.loaded = "true";
+    });
     if (window.portablePages) frame.srcdoc = window.portablePages[key];
     else frame.src = apps[key];
     document.body.append(frame);
@@ -33,31 +36,28 @@ function appendStudy(content) {
   location.hash = "markdown";
   route();
   const f = frames.markdown;
-  function send() {
-    if (f.contentWindow.appendStudyText)
-      f.contentWindow.appendStudyText(content);
-    else
-      alert(
-        "ChessMarkdown did not load. Your game is still in ChessAnnotator.",
-      );
+  let timeout;
+  function finish() {
+    clearTimeout(timeout);
+    f.removeEventListener("load", finish);
+    try {
+      if (typeof f.contentWindow.appendStudyText === "function") {
+        f.contentWindow.appendStudyText(content);
+        return;
+      }
+    } catch (error) {
+      console.error("Unable to append to ChessMarkdown", error);
+    }
+    alert(
+      "Could not confirm the transfer. Check your Markdown draft before retrying. Your game is still in ChessAnnotator.",
+    );
   }
-  if (f.contentWindow.appendStudyText) send();
-  else f.addEventListener("load", send, { once: true });
-}
-// Only discard a stray top-level text node. Editor content lives inside frames.
-function cleanShellText() {
-  for (const node of document.body.childNodes) {
-    if (
-      node.nodeType === Node.TEXT_NODE &&
-      node.textContent.trim() === "undefined"
-    )
-      node.remove();
+  if (f.dataset.loaded) finish();
+  else {
+    f.addEventListener("load", finish, { once: true });
+    timeout = setTimeout(finish, 15000);
   }
 }
-new MutationObserver(cleanShellText).observe(document.body, {
-  childList: true,
-});
-cleanShellText();
 if (location.protocol === "file:" && !window.portablePages) {
   document.querySelector("nav").hidden = true;
   home.hidden = true;
