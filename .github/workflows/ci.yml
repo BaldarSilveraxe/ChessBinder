@@ -1,0 +1,23 @@
+name: ChessBinder checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check committed browser bundle
+        run: git diff --exit-code -- js/chessannotator.js
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
