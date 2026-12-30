@@ -10,6 +10,18 @@ Bookmark `index.html#markdown` or `index.html#annotator`. The editor pages redir
 
 Save important games and drafts to files. Autosave uses browser storage shared by the editors. Drafts may be unavailable when switching between the hosted and offline editions.
 
+## Sending games and diagrams
+
+In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
+
+## Keyboard controls and PGN support
+
+- Tab into the board, move with the arrow keys, and use Enter or Space to select a piece and its destination. Escape clears the selection. Tab leaves the board.
+- In the move tree, use Left and Right to step through moves and Home or End to reach the start or end of the line.
+- Choose promotion with the piece buttons or Q, R, B or N. Escape cancels.
+- Standard chess games can start from a valid FEN with the From Position variant tag. Chess960 is unsupported.
+- Both annotation menus include the four additional compensation assessments ($42, $43, $46 and $47) and the extended equivalent-alternative annotation ($144).
+
 ## Build the offline edition
 
 Install Node.js 24 with npm. Run these commands from the repository root.

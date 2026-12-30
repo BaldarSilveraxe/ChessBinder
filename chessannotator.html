@@ -247,7 +247,7 @@
             </div>
           </section>
           <div class="hint">
-            Click a piece and its destination to add a move or variation.
+            Select a piece and its destination. Use arrow keys on the board, Enter or Space to select, and Escape to cancel.
             Click a FEN marker in the move tree to edit its diagram.
           </div>
         </section>
@@ -360,6 +360,11 @@
     ></article>
     <input type="file" id="file" accept=".pgn,.cbpgn,.txt,.json,.md" hidden />
     <input type="file" id="append-file" accept=".pgn,.txt" hidden />
+    <dialog id="promotion" aria-labelledby="promotion-heading">
+      <h2 id="promotion-heading">Promote pawn</h2>
+      <div id="promotion-choices"></div>
+      <div class="actions"><button type="button" id="cancel-promotion">Cancel</button></div>
+    </dialog>
     <dialog id="paste-dialog">
       <h2>Paste PGN</h2>
       <p class="hint">

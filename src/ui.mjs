@@ -16,7 +16,12 @@ import {
   mainline,
   lastFrom,
 } from "./game-tree.mjs";
-import { parsePGN, parsePGNCollection, headerRead } from "./pgn-parser.mjs";
+import {
+  parsePGN,
+  parsePGNCollection,
+  validateVariant,
+  headerRead,
+} from "./pgn-parser.mjs";
 import {
   tagText,
   annotatedPGN as serializeAnnotated,
@@ -354,7 +359,88 @@ function choose(n) {
   renderSelection();
   queueAutosave();
 }
-function boardSquare(square) {
+let boardCursor = "e2";
+const promotions = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" };
+const promotionDialog = $("promotion");
+function askPromotion(square, color) {
+  const choices = $("promotion-choices");
+  choices.replaceChildren();
+  for (const [piece, name] of Object.entries(promotions)) {
+    const button = document.createElement("button");
+    button.dataset.piece = piece;
+    const artwork = SHAPES[color === "w" ? piece.toUpperCase() : piece];
+    button.innerHTML =
+      '<svg viewBox="0 0 33.75 33.75" aria-hidden="true">' +
+      artwork +
+      "</svg>" +
+      name +
+      " (" +
+      piece.toUpperCase() +
+      ")";
+    button.onclick = () => promotionDialog.close(piece);
+    choices.append(button);
+  }
+  promotionDialog.returnValue = "";
+  promotionDialog.onclose = () => {
+    const piece = promotionDialog.returnValue;
+    if (Object.hasOwn(promotions, piece))
+      guarded(() => boardSquare(square, piece));
+    else {
+      picked = null;
+      renderBoard();
+      status("Promotion cancelled.");
+    }
+    focusSquare(square);
+  };
+  promotionDialog.showModal();
+  choices.firstElementChild.focus();
+}
+$("cancel-promotion").onclick = () => promotionDialog.close("");
+promotionDialog.onkeydown = (e) => {
+  const piece = e.key.toLowerCase();
+  if (
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    Object.hasOwn(promotions, piece)
+  ) {
+    e.preventDefault();
+    promotionDialog.close(piece);
+  }
+};
+function focusSquare(square) {
+  const board = $("board");
+  const next = board.querySelector('[data-square="' + square + '"]');
+  if (!next) return;
+  const last = board.querySelector('[tabindex="0"]');
+  if (last) last.tabIndex = -1;
+  next.tabIndex = 0;
+  boardCursor = square;
+  next.focus({ preventScroll: true });
+}
+$("board").addEventListener("keydown", (e) => {
+  if (!e.target.dataset.square || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    picked = null;
+    renderBoard();
+    return;
+  }
+  const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[
+    e.key
+  ];
+  if (!delta) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const squares = Array.from($("board").children);
+  const at = squares.indexOf(e.target),
+    next = at + delta;
+  if (Math.abs(delta) === 1 && Math.floor(at / 8) !== Math.floor(next / 8))
+    return;
+  if (squares[next]) focusSquare(squares[next].dataset.square);
+});
+function boardSquare(square, promotion) {
+  boardCursor = square;
   let chess = currentChess(),
     p = chess.get(square);
   if (picked === square) {
@@ -367,14 +453,8 @@ function boardSquare(square) {
       .moves({ square: picked, verbose: true })
       .filter((m) => m.to === square);
     if (legal.length) {
-      let promotion =
-        legal.length > 1
-          ? prompt("Promote to Q, R, B or N:", "Q")?.toLowerCase()
-          : legal[0].promotion;
-      if (legal.length > 1 && !["q", "r", "b", "n"].includes(promotion)) {
-        status("Promotion cancelled.");
-        return;
-      }
+      if (legal.length > 1 && !promotion)
+        return askPromotion(square, chess.turn());
       let m = chess.move({
         from: picked,
         to: square,
@@ -428,7 +508,7 @@ function renderBoard() {
       if (square === picked) cl.push("selected");
       if (target.has(square)) cl.push("target");
       buf +=
-        '<button type="button" class="' +
+        '<button type="button" tabindex="-1" class="' +
         cl.join(" ") +
         '" data-square="' +
         square +
@@ -449,7 +529,12 @@ function renderBoard() {
           : "") +
         "</button>";
     }
+  const active = document.activeElement?.dataset.square;
   $("board").innerHTML = buf;
+  if (active) focusSquare(active);
+  else
+    $("board").querySelector('[data-square="' + boardCursor + '"]').tabIndex =
+      0;
   $("position").textContent =
     turnCaption(selected.fen) +
     (chess.isCheckmate()
@@ -502,6 +587,8 @@ function treeLine(n, siblings = true) {
 function renderTree() {
   let t = $("tree"),
     old = t.scrollTop;
+  const treeFocused = t.contains(document.activeElement);
+  const markerFocus = document.activeElement?.dataset.markerNode;
   t.innerHTML =
     '<button class="move' +
     (root === selected ? " selected" : "") +
@@ -521,6 +608,12 @@ function renderTree() {
   t.scrollTop = old;
   let cur = t.querySelector(".move.selected");
   if (cur) {
+    if (treeFocused) {
+      const marker =
+        markerFocus &&
+        t.querySelector('[data-marker-node="' + markerFocus + '"]');
+      (marker || cur).focus({ preventScroll: true });
+    }
     let a = cur.getBoundingClientRect(),
       b = t.getBoundingClientRect();
     if (a.top < b.top || a.bottom > b.bottom) t.scrollTop += a.top - b.top - 12;
@@ -919,8 +1012,7 @@ function action(a) {
         throw Error("Import a new PGN to change the starting position.");
       if (p.tags.Result && !RESULTS.includes(p.tags.Result))
         throw Error("Invalid result.");
-      if (p.tags.Variant && !/^(standard|chess|normal)$/i.test(p.tags.Variant))
-        throw Error("Only standard chess is supported.");
+      validateVariant(p.tags);
       beginChange();
       tags = Object.assign(Object.create(null), DEFAULT_TAGS, p.tags);
       $("headers-dialog").close();
@@ -983,6 +1075,7 @@ function action(a) {
           .querySelector('[data-action="add-nag"]')
           .getBoundingClientRect();
         menu.showPopover();
+        menu.querySelector("button").focus({ preventScroll: true });
         menu.style.left =
           Math.max(0, Math.min(innerWidth - menu.offsetWidth, anchor.left)) +
           "px";
@@ -1018,6 +1111,7 @@ function action(a) {
       diagramNode.marker = marker;
       $("diagram-dialog").close();
       changed("Diagram marker saved.");
+      $("remove-diagram").focus({ preventScroll: true });
       break;
     }
     case "remove-diagram":
@@ -1025,6 +1119,7 @@ function action(a) {
         beginChange();
         selected.marker = null;
         changed("Diagram marker removed.");
+        $("diagram-button").focus({ preventScroll: true });
       }
       break;
     case "save-pgn":
@@ -1061,9 +1156,12 @@ function action(a) {
     case "copy-moves":
       return copy(fence("moves", movetext()), "Moves block");
     case "send-game":
-      return parent.appendStudy(markdown());
+      return parent.appendStudy(markdown(), "game");
     case "send-position":
-      return parent.appendStudy(fence("chess", diagramBlock(selected)));
+      return parent.appendStudy(
+        fence("chess", diagramBlock(selected)),
+        "diagram",
+      );
     case "copy-position":
       return copy(fence("chess", diagramBlock(selected)), "Chess diagram");
     case "copy-md":
@@ -1115,6 +1213,10 @@ document.addEventListener("click", (e) => {
     guarded(() => {
       flushPending();
       changeNag(+b.dataset.nag);
+      if ($("annotations").contains(b))
+        document
+          .querySelector('[data-action="add-nag"]')
+          .focus({ preventScroll: true });
     });
   if (b.dataset.markerNode || b.dataset.node) {
     let n = null;
@@ -1276,6 +1378,16 @@ document.querySelector(".output-tabs").addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
+  if ($("annotations").contains(e.target)) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      $("annotations").hidePopover();
+      document
+        .querySelector('[data-action="add-nag"]')
+        .focus({ preventScroll: true });
+    }
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     guarded(() => action("save-project"));

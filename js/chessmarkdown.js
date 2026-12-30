@@ -1548,24 +1548,24 @@
   }
   function initAnnotations() {
     parent.binder.fill(el("annotations"), insertAnnotation);
-    window.appendStudyText = (text) => {
-      const n = source.value.length;
-      // Publication settings belong only at the start of a document.
-      if (source.value.trim()) {
+    window.appendStudyText = (text, kind) => {
+      const replace = !source.value.trim() || source.value === sample;
+      const start = replace ? 0 : source.value.length;
+      if (!replace) {
+        // A second settings block would become visible document content.
         text = text.replace(
           /^---\r?\nfigurine: (?:true|false)\r?\ncolumns: [12]\r?\n---(?:\r?\n)+/,
           "",
         );
-      } else if (n) {
-        insertEditorText(text.trim() + "\n", 0, n);
-        source.focus();
-        queueRender();
-        return;
       }
-      insertEditorText((n ? "\n\n" : "") + text.trim() + "\n", n, n);
-      source.focus();
+      const prefix = replace ? "" : "\n\n";
+      insertEditorText(prefix + text.trim() + "\n", start, source.value.length);
+      if (replace) rememberMarkdownFilename("");
       source.scrollTop = source.scrollHeight;
-      queueRender();
+      render({
+        start: start + prefix.length,
+        label: kind === "diagram" ? "Diagram" : "Game",
+      });
     };
   }
   function formatMoveText(text) {
@@ -1907,7 +1907,7 @@
     markdown.renderer.rules.endnote = (tokens, idx, options, env) =>
       noteReference(tokens[idx].content, env);
     const defaultFence = markdown.renderer.rules.fence;
-    markdown.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const renderFence = (tokens, idx, options, env, self) => {
       const lang = (tokens[idx].info || "").trim().toLowerCase();
       if (lang === "chess") {
         const html = diagramFence(
@@ -1949,6 +1949,17 @@
       if (LAYOUT_COMMANDS.includes(lang))
         return `<div data-layout-command="${lang}"></div>`;
       return defaultFence(tokens, idx, options, env, self);
+    };
+    // Anchor the actual first imported block, even when pagination moves it
+    // to the next column or groups its heading and diagram together.
+    markdown.renderer.rules.fence = (tokens, idx, options, env, self) => {
+      const html = renderFence(tokens, idx, options, env, self);
+      const transfer = env?.transfer;
+      if (!transfer || transfer.marked || !tokens[idx].map) return html;
+      const offset = env.lineOffsets[env.lineMap[tokens[idx].map[0]]];
+      if (!(offset >= transfer.start) || !html.trim()) return html;
+      transfer.marked = true;
+      return html.replace(/<(figure|div|header)\b/, "<$1 data-transfer-start");
     };
     render();
   }
@@ -2559,7 +2570,7 @@
       diagrams: preview.querySelectorAll(".diagram").length,
     };
   }
-  function render() {
+  function render(transfer = null) {
     clearTimeout(renderTimer);
     renderTimer = undefined;
     const raw = source.value;
@@ -2592,6 +2603,7 @@
           diagramRefs,
           lineMap,
           lineOffsets,
+          transfer,
           bodyLines,
           raw,
         }),
@@ -2621,6 +2633,31 @@
                 : "")
           : "Print-ready SVG",
       );
+      if (transfer) {
+        const target = preview.querySelector("[data-transfer-start]");
+        if (target) {
+          target.removeAttribute("data-transfer-start");
+          const sheet = target.closest(".sheet");
+          const area = preview.parentElement;
+          const inset = area.querySelector(".panel-heading").offsetHeight + 12;
+          area.scrollTop +=
+            target.getBoundingClientRect().top -
+            area.getBoundingClientRect().top -
+            inset;
+          messages.unshift(
+            transfer.label +
+              " inserted on page " +
+              (sheet.dataset.pageNumber ||
+                Array.from(preview.querySelectorAll(".sheet")).indexOf(sheet) +
+                  1),
+          );
+        } else {
+          messages.unshift(
+            transfer.label +
+              " added to source. Check the Markdown near the insertion.",
+          );
+        }
+      }
       status.textContent = messages.join(" · ");
       status.title = warnings.join("\n");
     } catch (error) {
