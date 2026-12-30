@@ -815,6 +815,18 @@ async function copy(body, label) {
   await copyText(body);
   status(label + " copied.");
 }
+let fenFeedbackTimer;
+async function copyFen() {
+  const button = $("copy-fen");
+  clearTimeout(fenFeedbackTimer);
+  button.textContent = "Copy FEN";
+  await copy(selected.fen, "FEN");
+  clearTimeout(fenFeedbackTimer);
+  button.textContent = "Copied ✓";
+  fenFeedbackTimer = setTimeout(() => {
+    button.textContent = "Copy FEN";
+  }, 1500);
+}
 function confirmReplace() {
   return confirm(
     "Replace " +
@@ -1103,6 +1115,8 @@ function action(a) {
         fence("chess", diagramBlock(selected)),
         "diagram",
       );
+    case "copy-fen":
+      return copyFen();
     case "copy-position":
       return copy(fence("chess", diagramBlock(selected)), "Chess diagram");
     case "copy-md":

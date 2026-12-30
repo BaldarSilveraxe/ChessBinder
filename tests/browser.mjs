@@ -152,8 +152,35 @@ try {
     const square = (name) => a.locator('[data-square="' + name + '"]');
     const focused = (locator) =>
       locator.evaluate((el) => el === document.activeElement);
-    await a.locator("#tree [data-node]").first().press("Enter");
+    const fenButton = a.locator("#copy-fen");
+    await fenButton.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.copiedText = text;
+          },
+        },
+      });
+    });
+    const copiedFen = () => fenButton.evaluate(() => window.copiedText);
+    await a.locator("#tree [data-node]").first().press("Home");
+    assert(await a.locator("#delete-line").isDisabled());
+    await fenButton.click();
+    assert.equal(
+      await copiedFen(),
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    );
+    assert.equal(await fenButton.innerText(), "Copied ✓");
+    await a.locator("#copy-fen").filter({ hasText: "Copy FEN" }).waitFor();
+    await a.locator("#tree [data-node]").nth(1).press("Enter");
     assert(await focused(a.locator("#tree .move.selected")));
+    await a.getByText("Edit", { exact: true }).first().click();
+    await a.locator('.menu [data-action="copy-fen"]').click();
+    assert.equal(
+      await copiedFen(),
+      "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+    );
     await a.locator("#tree .move.selected").press("ArrowRight");
     assert(await focused(a.locator("#tree .move.selected")));
     await a.locator("#tree .move.selected").press("Home");
@@ -166,6 +193,14 @@ try {
     await page.keyboard.press("Space");
     assert(await focused(square("e4")));
     assert.match(await a.locator("#tree .move.selected").innerText(), /e4/);
+    await fenButton.click();
+    assert.equal(
+      await copiedFen(),
+      "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    );
+    await fenButton.evaluate(() => {
+      delete navigator.clipboard;
+    });
     await a.locator('[data-action="add-nag"]').click();
     await a.locator('#annotations [data-nag="144"]').press("Enter");
     assert(await focused(a.locator('[data-action="add-nag"]')));
