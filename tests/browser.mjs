@@ -149,6 +149,31 @@ try {
       }),
       "Comment editor must fit on a laptop display",
     );
+    const show = a.locator("#show-openings");
+    const publish = a.locator("#export-openings");
+    const note = a.locator("#opening-note");
+    const optionsMenu = a.getByText("Options", { exact: true }).first();
+    const originalNote = await a.locator("#after").inputValue();
+    await optionsMenu.click();
+    assert(!(await show.isChecked()) && !(await publish.isChecked()));
+    await show.check();
+    assert.match(
+      await note.textContent(),
+      /A45 — Indian Defense: Accelerated London System/,
+    );
+    assert(await note.isVisible());
+    assert.equal(await a.locator("#after").inputValue(), originalNote);
+    assert.doesNotMatch(
+      await a.locator("#preview").innerText(),
+      /Accelerated London/,
+    );
+    await publish.check();
+    await show.uncheck();
+    assert(!(await note.isVisible()));
+    assert.match(await a.locator("#preview").innerText(), /Accelerated London/);
+    await publish.uncheck();
+    await optionsMenu.click();
+    assert.equal(await a.locator("#after").inputValue(), originalNote);
     const square = (name) => a.locator('[data-square="' + name + '"]');
     const focused = (locator) =>
       locator.evaluate((el) => el === document.activeElement);

@@ -1,3 +1,4 @@
+import { openingNote } from "./openings.mjs";
 import { treeLine, markerButton } from "./tree-view.mjs";
 import { boardMarkup } from "./board.mjs";
 import { quick, fill } from "./shared/annotations.mjs";
@@ -101,14 +102,19 @@ function error(e) {
 function currentChess(n = selected) {
   return new Chess(n.fen);
 }
+// Only publishing actions opt in. Autosave, undo and project files use the
+// original tree and the serializer's default (no generated annotations).
+function exportNote() {
+  return options.exportOpenings ? openingNote : undefined;
+}
 function annotatedPGN() {
-  return serializeAnnotated(root, tags);
+  return serializeAnnotated(root, tags, exportNote());
 }
 function rawPGN() {
   return serializeRaw(root, tags);
 }
 function movetext() {
-  return serializeMoves(root, tags);
+  return serializeMoves(root, tags, exportNote());
 }
 function markdownParts() {
   return buildParts(root, tags, options);
@@ -132,7 +138,7 @@ function captureActive() {
 }
 function allPGN(raw = false) {
   captureActive();
-  return collectionPGN(games, raw);
+  return collectionPGN(games, raw, exportNote());
 }
 function projectData() {
   captureActive();
@@ -525,6 +531,10 @@ function renderBoard() {
           : "");
 }
 function renderTree() {
+  const note = options.showOpenings ? openingNote : undefined;
+  const label = note?.(selected) || "";
+  $("opening-note").textContent = label;
+  $("opening-note").hidden = !label;
   let t = $("tree"),
     old = t.scrollTop;
   const treeFocused = t.contains(document.activeElement);
@@ -541,7 +551,7 @@ function renderTree() {
       : "") +
     "<div>" +
     (root.children.length
-      ? treeLine(root.children[0], selected)
+      ? treeLine(root.children[0], selected, true, note)
       : '<span class="comment">Play a move to begin.</span>') +
     "</div>";
   if (options.figurine) applyFigurineNotation(t);
@@ -741,6 +751,8 @@ function syncCommentSpellcheck() {
 }
 function syncOptions() {
   syncCommentSpellcheck();
+  $("show-openings").checked = options.showOpenings;
+  $("export-openings").checked = options.exportOpenings;
   $("figurine").checked = options.figurine;
   $("coordinates").checked = options.coordinates;
   $("two-columns").checked = options.twoColumns;
@@ -1243,6 +1255,8 @@ for (const k of ["before", "after"]) {
   $(k).addEventListener("change", commit);
 }
 for (const [id, k] of [
+  ["show-openings", "showOpenings"],
+  ["export-openings", "exportOpenings"],
   ["figurine", "figurine"],
   ["coordinates", "coordinates"],
   ["two-columns", "twoColumns"],

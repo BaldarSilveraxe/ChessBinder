@@ -14,7 +14,7 @@ export function markerButton(n) {
     '">▣ FEN</button>'
   );
 }
-export function treeLine(n, selected, siblings = true) {
+export function treeLine(n, selected, siblings = true, note) {
   let b = "";
   while (n) {
     b += '<span class="num">' + movePrefix(n) + "</span> ";
@@ -29,11 +29,16 @@ export function treeLine(n, selected, siblings = true) {
       n.nags.map(textNag).join("") +
       "</button>";
     if (n.marker) b += markerButton(n);
+    const label = note?.(n);
+    if (label) b += ' <span class="comment opening">' + esc(label) + "</span>";
     if (n.after) b += ' <span class="comment">' + esc(n.after) + "</span>";
     b += " ";
     if (siblings)
       for (const v of n.parent.children.slice(1))
-        b += '<div class="variant">' + treeLine(v, selected, false) + "</div>";
+        b +=
+          '<div class="variant">' +
+          treeLine(v, selected, false, note) +
+          "</div>";
     n = n.children[0];
     siblings = true;
   }

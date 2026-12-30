@@ -560,6 +560,13 @@ button.danger {
   background: #3b5b73;
   color: #eaf2fa;
 }
+#opening-note {
+  background: #142338;
+  color: #8de2d2;
+  font-style: italic;
+  padding: 6px 9px 0;
+  overflow-wrap: anywhere;
+}
 .comment-panel textarea {
   display: block;
   width: 100%;

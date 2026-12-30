@@ -72,7 +72,9 @@
             ><label
               ><input type="checkbox" id="spellcheck-comments" checked />
               Spell check comments</label
-            ><button data-action="flip">Flip board</button>
+            ><label><input type="checkbox" id="show-openings" /> Show opening names in comments</label>
+            <label><input type="checkbox" id="export-openings" /> Include opening names in exports</label>
+            <button data-action="flip">Flip board</button>
           </div>
         </details>
         <details>
@@ -243,6 +245,7 @@
               role="tabpanel"
               aria-labelledby="after-comment-tab"
             >
+              <div id="opening-note" hidden></div>
               <textarea
                 id="after"
                 aria-label="Comment after move"
@@ -502,6 +505,13 @@
         The game selector appears above the board when the collection has multiple
         games. Add a blank game or append a PGN file from File;
         remove a game with Undo available to restore it.
+        Options → Show opening names in comments displays the ECO and name
+        after a move reaches a new named position. The line is read-only and
+        separate from your notes. Include opening names in exports adds these
+        comments to annotated PGN, ChessMarkdown and print, independently of
+        the display setting. Raw PGN, project annotations and headers stay unchanged.
+      </p>
+      <p>
         Options → Spell check comments enables native browser spelling
         suggestions for the before- and after-move comments.
         Use the comment tabs to switch between the two independent comments.

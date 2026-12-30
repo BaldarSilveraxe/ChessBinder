@@ -24,12 +24,12 @@ function comment(s) {
         .join("")
     : "{" + s + "}";
 }
-function nodeText(n, prev = null) {
+function nodeText(n, prev = null, note) {
   const black = n.parent.fen.split(" ")[1] === "b";
   const needsNumber =
     !black ||
     prev !== n.parent ||
-    Boolean(prev?.after) ||
+    Boolean(prev?.after || (prev && note?.(prev))) ||
     Boolean(n.before) ||
     Boolean(prev?.parent?.children.length > 1);
   return [
@@ -37,35 +37,36 @@ function nodeText(n, prev = null) {
     comment(n.before),
     n.move.san,
     ...n.nags.map((x) => "$" + x),
+    comment(note?.(n)),
     comment(n.after),
   ]
     .filter(Boolean)
     .join(" ");
 }
-function branchText(n, withSiblings = true, prev = null) {
+function branchText(n, withSiblings = true, prev = null, note) {
   const parts = [];
   while (n) {
-    parts.push(nodeText(n, prev));
+    parts.push(nodeText(n, prev, note));
     if (withSiblings)
       for (const sibling of n.parent.children.slice(1))
-        parts.push("(" + branchText(sibling, false) + ")");
+        parts.push("(" + branchText(sibling, false, null, note) + ")");
     prev = n;
     n = n.children[0];
     withSiblings = true;
   }
   return parts.join(" ");
 }
-function movetext(root, tags) {
+function movetext(root, tags, note) {
   return [
     comment(root.after),
-    root.children.length ? branchText(root.children[0]) : "",
+    root.children.length ? branchText(root.children[0], true, null, note) : "",
     tags.Result || "*",
   ]
     .filter(Boolean)
     .join(" ");
 }
-function annotatedPGN(root, tags) {
-  return tagText(tags) + "\n\n" + movetext(root, tags) + "\n";
+function annotatedPGN(root, tags, note) {
+  return tagText(tags) + "\n\n" + movetext(root, tags, note) + "\n";
 }
 function rawPGN(root, tags) {
   let line = [],

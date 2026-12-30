@@ -37,6 +37,8 @@ const DEFAULT_OPTIONS = {
   twoColumns: false,
   includeHeader: true,
   spellcheckComments: true,
+  showOpenings: false,
+  exportOpenings: false,
 };
 export {
   MAX_COLLECTION_GAMES,

@@ -17,10 +17,11 @@ function projectData({ root, tags, selected, orientation, options, filename }) {
 }
 // A single game keeps the original v1 shape. Collections use v2, with
 // one ordinary multi-game PGN block plus parallel, per-game metadata.
-function collectionPGN(games, raw = false) {
+function collectionPGN(games, raw = false, note) {
   const serialize = raw ? rawPGN : annotatedPGN;
   return (
-    games.map((g) => serialize(g.root, g.tags).trimEnd()).join("\n\n") + "\n"
+    games.map((g) => serialize(g.root, g.tags, note).trimEnd()).join("\n\n") +
+    "\n"
   );
 }
 function collectionProjectData({ games, activeGame, options, filename }) {
