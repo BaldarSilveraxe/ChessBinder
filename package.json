@@ -6,10 +6,11 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --import ./tests/setup.mjs --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "benchmark": "node --import ./tests/setup.mjs tests/benchmark.mjs --incremental",
+    "benchmark:full": "node --import ./tests/setup.mjs tests/benchmark.mjs"
   },
   "dependencies": {
-    "@mliebelt/pgn-parser": "1.4.19",
     "chess.js": "1.4.0"
   },
   "devDependencies": {

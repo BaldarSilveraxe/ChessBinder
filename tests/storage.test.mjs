@@ -9,6 +9,7 @@ function mock(initial = null) {
       return data.size;
     },
     key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => data.delete(k),
     getItem(k) {
       if (flags.failRead) throw Error("Blocked");
       return data.get(k) ?? null;
@@ -120,4 +121,36 @@ test("another tab changing or deleting the draft is detected before save and res
   assert.equal(m.data.has(STORAGE_KEY), false);
   assert.equal(m.store.resume("current"), true);
   assert.equal(m.data.get(STORAGE_KEY), "current");
+});
+
+test("backup deletion protects the latest, active recovery, primary draft and unrelated keys", () => {
+  const { store, data } = mock("primary");
+  data.set("chessBinderDraftV1", "unrelated");
+  store.protect("conflict", "test");
+  const older = store.backup("old");
+  const latest = store.backup("latest");
+  const { items, totalBytes } = store.recoveryInventory();
+  assert.equal(items.length, 3);
+  assert.equal(items[0].key, latest);
+  assert(totalBytes > items.reduce((n, b) => n + b.bytes, 0));
+  for (const item of items.filter((b) => b.protected))
+    assert.throws(() => store.deleteBackup(item));
+  assert.throws(() => store.deleteBackup({ key: STORAGE_KEY, raw: "primary" }));
+  store.deleteBackup(items.find((b) => b.key === older));
+  assert.equal(data.get(STORAGE_KEY), "primary");
+  assert.equal(data.get("chessBinderDraftV1"), "unrelated");
+  assert.equal(data.get(store.backupKey), "conflict");
+  assert.equal(data.has(older), false);
+});
+test("recheck backups if another tab has modified or removed a copy", () => {
+  const { store, data } = mock();
+  const key = store.backup("first");
+  store.backup("second");
+  const item = store.recoveryInventory().items.find((b) => b.key === key);
+  data.set(key, "replacement");
+  assert.throws(() => store.readBackup(item));
+  assert.throws(() => store.deleteBackup(item));
+  assert.equal(data.get(key), "replacement");
+  data.delete(key);
+  assert.throws(() => store.readBackup(item));
 });

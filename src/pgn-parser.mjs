@@ -1,5 +1,4 @@
 import { Chess } from "chess.js";
-import { parseGames } from "@mliebelt/pgn-parser";
 import {
   MAX_COLLECTION_GAMES,
   START,
@@ -221,18 +220,7 @@ function parsePGN(input) {
     newTags.SetUp = "1";
     newTags.FEN = thisRoot.fen;
   }
-  // Mliebelt provides an independent grammar / interoperability check. A loss-aware
-  // scanner above retains verbatim tag text and embedded comment commands.
-  let note = "";
-  try {
-    const parsed = parseGames(input);
-    if (parsed.length !== 1)
-      note = "Parser compatibility note: expected one game.";
-  } catch (e) {
-    note =
-      "PGN normalized by ChessAnnotator (original syntax differs from parser grammar).";
-  }
-  return { root: thisRoot, tags: newTags, note };
+  return { root: thisRoot, tags: newTags };
 }
 
 // Split a database without treating tag-like strings, result-like text in
