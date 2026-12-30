@@ -6,7 +6,7 @@ Study games in ChessAnnotator and turn them into illustrated lessons in ChessMar
 
 Serve the repository root as a static website. No build is required for the checked-in version. To run locally with Python 3, use `python -m http.server 8000 --bind 127.0.0.1` from this folder and visit [ChessBinder](http://127.0.0.1:8000/). On Windows, use `py` if needed.
 
-Bookmark `index.html#markdown` or `index.html#annotator`. The editor pages redirect through the main page when opened directly. Opening the multi-file edition with a file URL does not support the required access between frames.
+Bookmark `index.html#markdown` or `index.html#annotator`. Both editor pages also work independently. Use the main page for transfers. See [About](about.html) for publishing credits. Opening the multi-file edition with a file URL does not support the required access between frames.
 
 Save important games and drafts to files. Autosave uses browser storage shared by the editors. Drafts may be unavailable when switching between the hosted and offline editions.
 
@@ -41,27 +41,27 @@ npm ci
 npm run build
 ```
 
-Open `dist/ChessBinder.html` directly in a browser. It embeds both editors, artwork, styles and Markdown-it. External images in your own documents may still require a network connection. The build also regenerates `js/chessannotator.js`. Commit that file together with changes to its source. Keep `dist/` and `node_modules/` out of Git.
+Open `dist/ChessBinder.html` directly in a browser. It embeds both editors, artwork, styles and Markdown-it. External images in your own documents may still require a network connection. The build regenerates both editor bundles under `js/` and `src/shared/artwork.mjs`. Commit these files together with changes to its source. Keep `dist/` and `node_modules/` out of Git.
 
 ## Where to make changes
 
 | Path | Responsibility |
 | --- | --- |
 | index.html and js/navigation.js | Home page, frame lifetime, editor switching and transfers |
-| js/chessbinder.js and css/annotations.css | Shared NAG definitions, drawing paths, dropdown and shortcuts |
-| assets/pieces.js | Shared SVG piece paths |
-| chessmarkdown.html, js/chessmarkdown.js and css/chessmarkdown.css | Markdown editing, diagrams and pagination |
+| src/shared/annotations.mjs and css/annotations.css | Shared NAG definitions, drawing paths, dropdown and shortcuts |
+| assets/cburnett/ | Shared SVG piece paths |
+| chessmarkdown.html, src/markdown/editor.mjs and guide.mjs and css/chessmarkdown.css | Markdown editing, diagrams and pagination |
 | chessannotator.html and css/chessannotator.css | Annotator markup and styles |
 | src/ui.mjs | Annotator entry point, controls and editor state |
 | src/pgn-parser.mjs and src/pgn-serializer.mjs | PGN import and export |
 | src/game-tree.mjs, src/markers.mjs and src/project.mjs | Move trees, diagrams and project files |
-| src/chessmarkdown.mjs and src/notation.mjs | Publishing output and preview |
+| src/chessmarkdown.mjs and src/shared/renderer.mjs | Publishing output and preview |
 | src/history.mjs | History and autosave serialization cache |
 | src/storage.mjs and src/recovery.mjs | Autosave conflict protection and backup management |
 | src/export.mjs and src/constants.mjs | Printing, downloads and defaults |
 | build.mjs | Bundling and offline packaging |
 
-Both same-origin editor frames read `parent.binder`, initialized by the shell before navigation. ChessAnnotator calls `parent.appendStudy`. The shell confirms the request, loads ChessMarkdown if necessary and calls its `appendStudyText` function. An unavailable editor produces a warning. The shell retains open frames so switching tools preserves active work.
+The editors import shared modules directly. Board and move tree views live in src/board.mjs and src/tree-view.mjs. ChessAnnotator calls `parent.appendStudy`. The shell confirms the request, loads ChessMarkdown if necessary and calls its `appendStudyText` function. An unavailable editor produces a warning. The shell retains open frames so switching tools preserves active work.
 
 ## Performance measurements
 
@@ -81,4 +81,6 @@ Use descriptive commit subjects such as “Keep Markdown status visible on narro
 
 ## Licensing
 
-See [LICENSE.md](LICENSE.md) and [third-party notices](THIRD_PARTY_LICENSES.txt). No project-wide license has been selected.
+See [LICENSE.md](LICENSE.md) and [third-party notices](THIRD_PARTY_LICENSES.txt). ChessBinder is a free hobby project. Original code and documentation are MIT licensed, without warranty. User writing stays with its authors. Third-party content has separate terms.
+
+Release 3 uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Clause option. The build extracts their drawing elements for inline rendering. See the source links in the notices above. Keep [the complete artwork notice](assets/cburnett/LICENSE.txt) with redistributed diagrams. For books and PDFs, copy the notice from About into your credits or accompanying materials. Browser printing does not automatically add a credits page.

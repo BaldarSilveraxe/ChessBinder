@@ -1,3 +1,4 @@
+import { build } from "esbuild";
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -41,13 +42,26 @@ try {
       "function runTests(",
     ),
   );
+  const editor = await readFile("src/markdown/editor.mjs", "utf8");
+  const diagnosticJS = (
+    await build({
+      stdin: {
+        contents: editor.replace(
+          /^( *)initialize\(\);/m,
+          () => checks + "\ninitialize();",
+        ),
+        resolveDir: resolve("src/markdown"),
+      },
+      bundle: true,
+      format: "iife",
+      target: "es2022",
+      write: false,
+    })
+  ).outputFiles[0].text;
   await diagnostic.route("**/js/chessmarkdown.js", (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: sourceJS.replace(
-        "  initialize();",
-        () => checks + "\n  initialize();",
-      ),
+      body: diagnosticJS,
     }),
   );
   await diagnostic.goto(origin + "#markdown");
@@ -66,6 +80,19 @@ try {
   );
   console.log(results.passed, "Markdown checks passed");
   await diagnostic.close();
+  for (const name of ["markdown", "annotator"]) {
+    const solo = await browser.newPage();
+    const errors = [];
+    solo.on("pageerror", (e) => errors.push(e.message));
+    await solo.goto(origin + "chess" + name + ".html");
+    await solo
+      .locator(name === "markdown" ? "#preview svg" : "#board svg")
+      .first()
+      .waitFor({ state: "attached", timeout: 5000 });
+    assert.equal(await solo.locator('[data-action^="send-"]').count(), 0);
+    assert.deepEqual(errors, []);
+    await solo.close();
+  }
   for (const url of [
     origin,
     pathToFileURL(resolve("dist/ChessBinder.html")).href,
@@ -80,6 +107,13 @@ try {
       await d.accept();
     });
     await page.goto(url);
+    await page.click('nav a[href="#about"]');
+    const about = page.frameLocator('iframe[title="About — ChessBinder"]');
+    assert.match(
+      await about.locator("details pre").first().textContent(),
+      /Redistribution and use/,
+    );
+    await page.click('nav a[href="#home"]');
     const clean = async () =>
       assert(
         !(await page
