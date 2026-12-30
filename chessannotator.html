@@ -46,6 +46,7 @@
             ><button data-action="copy-raw-pgn" data-current-label="Copy Raw PGN">Copy Raw PGN</button
             ><button data-action="copy-all-pgn" data-multi-only hidden>Copy Annotated PGN — all games</button
             ><button data-action="copy-all-raw-pgn" data-multi-only hidden>Copy Raw PGN — all games</button
+            ><button data-action="copy-fen" title="Copy the current position as FEN">Copy FEN</button
             ><button data-action="copy-game">Copy Game Header</button
             ><button data-action="copy-moves">Copy Moves Block</button
             ><button data-action="send-game">Append Game to ChessMarkdown…</button><button data-action="send-position">Append Diagram to ChessMarkdown…</button><button data-action="copy-position">
@@ -160,6 +161,11 @@
               >
                 Delete line
               </button>
+              <button
+                id="copy-fen"
+                data-action="copy-fen"
+                title="Copy the current position as FEN"
+              >Copy FEN</button>
             </div>
           </div>
           <div class="annotation-glyphs">

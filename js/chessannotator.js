@@ -6166,6 +6166,18 @@
     await copyText(body);
     status(label + " copied.");
   }
+  var fenFeedbackTimer;
+  async function copyFen() {
+    const button = $("copy-fen");
+    clearTimeout(fenFeedbackTimer);
+    button.textContent = "Copy FEN";
+    await copy(selected.fen, "FEN");
+    clearTimeout(fenFeedbackTimer);
+    button.textContent = "Copied \u2713";
+    fenFeedbackTimer = setTimeout(() => {
+      button.textContent = "Copy FEN";
+    }, 1500);
+  }
   function confirmReplace() {
     return confirm(
       "Replace " + (games.length > 1 ? "the current collection of " + games.length + " games" : "the current game") + "? Save a project first to retain annotations and diagram markers."
@@ -6430,6 +6442,8 @@
           fence("chess", diagramBlock(selected)),
           "diagram"
         );
+      case "copy-fen":
+        return copyFen();
       case "copy-position":
         return copy(fence("chess", diagramBlock(selected)), "Chess diagram");
       case "copy-md":
