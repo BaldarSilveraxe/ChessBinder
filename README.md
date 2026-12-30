@@ -14,6 +14,30 @@ Save important games and drafts to files. Autosave uses browser storage shared b
 
 In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
 
+## Opening recognition
+
+ChessAnnotator has two independent settings under **Options**, both off by default and saved with your workspace.
+
+- **Show opening names in comments** shows the ECO code and opening name after a move in the move tree and the After panel. The generated line is separate from your typing.
+- **Include opening names in exports** adds those lines to annotated PGN, ChessMarkdown, its preview, transfers of complete games, and print/PDF. It leaves raw PGN, project annotations and imported headers alone. Exported comments become ordinary text if you import the published file again.
+
+The lookup uses the board, side to move, castling rights and legal en passant target. It follows the selected variation. Unrecognized positions get no extra comment, and an unchanged name and code are not repeated. Use Copy FEN to look up master games elsewhere.
+
+### Optional database refresh
+
+The checked-in [snapshot](src/openings.json) contains the source repository, commit, retrieval date and CC0 license for the [Lichess opening data](https://github.com/lichess-org/chess-openings). The snapshot and prebuilt browser bundle work independently of the upstream repository. No update is scheduled or required.
+
+To refresh manually, install dependencies with `npm ci`, choose a full 40-character commit SHA from the upstream repository, then run the following commands from the repository root.
+
+```sh
+npm run update-openings -- <commit-sha>
+npm run build
+npm test
+npm run test:browser
+```
+
+Replace the placeholder with the SHA. For an existing checkout of that revision, append the directory containing a.tsv through e.tsv to the first command. The script replays and validates all five volumes before replacing the snapshot. Review and commit the snapshot and js/chessannotator.js together. The ordinary build only reads local data.
+
 ## Keyboard controls and PGN support
 
 - Tab into the board, move with the arrow keys, and use Enter or Space to select a piece and its destination. Escape clears the selection. Tab leaves the board.

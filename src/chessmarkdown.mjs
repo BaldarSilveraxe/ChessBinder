@@ -1,3 +1,4 @@
+import { openingNote } from "./openings.mjs";
 import { markerData } from "./markers.mjs";
 import { walk, mainline, moveName } from "./game-tree.mjs";
 import { tagText, comment, nodeText, branchText } from "./pgn-serializer.mjs";
@@ -16,6 +17,7 @@ function diagramBlock(n, marker = n.marker) {
     .join("\n");
 }
 function markdownParts(root, tags, options) {
+  const note = options.exportOpenings ? openingNote : undefined;
   let parts = [];
   if (options.includeHeader) parts.push({ type: "game", text: tagText(tags) });
   let buffer = [];
@@ -43,9 +45,9 @@ function markdownParts(root, tags, options) {
   while (n) {
     // Give the publishing engine a break opportunity between full moves.
     const newLine = prev && n.parent.fen.split(" ")[1] === "w";
-    buffer.push((newLine ? "\n" : "") + nodeText(n, prev));
+    buffer.push((newLine ? "\n" : "") + nodeText(n, prev, note));
     for (const sibling of n.parent.children.slice(1))
-      buffer.push("(" + branchText(sibling, false) + ")");
+      buffer.push("(" + branchText(sibling, false, null, note) + ")");
     if (n.marker) {
       mark(n);
       prev = null;
