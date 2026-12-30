@@ -30,8 +30,14 @@ function route() {
   for (const name in frames) frames[name].hidden = name !== key;
   window.dispatchEvent(new Event("resize"));
 }
-function appendStudy(content) {
-  if (!confirm("Append to the end of your ChessMarkdown draft and open it?"))
+function appendStudy(content, kind) {
+  if (
+    !confirm(
+      "Send this " +
+        kind +
+        " to ChessMarkdown? It will start a new document if the editor is empty or still shows the untouched guide. Otherwise it will be added at the end of your draft.",
+    )
+  )
     return;
   location.hash = "markdown";
   route();
@@ -42,7 +48,7 @@ function appendStudy(content) {
     f.removeEventListener("load", finish);
     try {
       if (typeof f.contentWindow.appendStudyText === "function") {
-        f.contentWindow.appendStudyText(content);
+        f.contentWindow.appendStudyText(content, kind);
         return;
       }
     } catch (error) {

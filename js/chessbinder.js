@@ -94,6 +94,7 @@ const NAG_META = (() => {
   set(141, "Aimed against", "against");
   set(142, "Better alternative", "better");
   set(143, "Worse alternative", "worse");
+  set(144, "Equivalent alternative", "==");
   set(145, "Editorial comment", "RR");
   set(146, "Theoretical novelty", "N");
   return m;
@@ -105,10 +106,14 @@ const NAG_MENU_GROUPS = [
     "Strategic annotations",
     [
       22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
-      40, 41, 44, 45, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139,
+      40, 41, 42, 43, 44, 45, 46, 47, 130, 131, 132, 133, 134, 135, 136, 137,
+      138, 139,
     ],
   ],
-  ["Analytical annotations (extended NAGs)", [140, 141, 142, 143, 145, 146]],
+  [
+    "Analytical annotations (extended NAGs)",
+    [140, 141, 142, 143, 144, 145, 146],
+  ],
 ];
 const NAG_MENU_SYMBOLS = {
   square: "□",

@@ -76,7 +76,8 @@ function lex(s) {
       i += m[0].length;
       continue;
     }
-    m = tail.match(/^(\d+)\.(?:\.\.)?/);
+    // Accept separated black-move indicators, including "1. ... e5".
+    m = tail.match(/^(?:\d+(?:\.+|…)|\.+|…)/);
     if (m) {
       arr.push({ type: "number", v: m[0] });
       i += m[0].length;
@@ -114,11 +115,7 @@ function parsePGN(input) {
   const givenResult = inputTags.Result;
   if (givenResult && !RESULTS.includes(givenResult))
     throw Error("Invalid Result tag.");
-  if (
-    inputTags.Variant &&
-    !/^(standard|chess|normal)$/i.test(inputTags.Variant)
-  )
-    throw Error("Only standard chess is supported.");
+  validateVariant(inputTags);
   let initial = inputTags.FEN || START;
   if (inputTags.SetUp === "1" && !inputTags.FEN)
     throw Error("SetUp 1 requires a FEN tag.");
@@ -350,3 +347,15 @@ function parsePGNCollection(input, maxLength) {
 }
 
 export { parsePGN, headerRead, splitPGNCollection, parsePGNCollection };
+
+export function validateVariant(tags) {
+  const variant = tags.Variant?.trim();
+  if (!variant || /^(standard|chess|normal)$/i.test(variant)) return;
+  if (/^from position$/i.test(variant)) {
+    if (!tags.FEN?.trim()) throw Error("From Position requires a FEN tag.");
+    // Reject invalid positions even when called directly by the header editor.
+    new Chess(tags.FEN);
+    return;
+  }
+  throw Error("Only standard chess is supported.");
+}

@@ -125,3 +125,29 @@ test("invalid moves, malformed PGN and unmatched or duplicate markers are reject
     /duplicate/,
   );
 });
+
+test("PGN separated and Unicode move indicators retain comments and legality", () => {
+  for (const dots of ["1. ...", "1. …", "1…", "1...", "...", "…"]) {
+    const game = parsePGN("1. e4 {x} " + dots + " e5 *");
+    const white = game.root.children[0];
+    assert.equal(white.after, "x");
+    assert.equal(white.children[0].move.san, "e5");
+  }
+  assert.throws(() => parsePGN("1. e4 1. ... e4 *"));
+});
+test("From Position needs a valid FEN and respects the side to move", () => {
+  const tags =
+    '[Variant "From Position"]\n[SetUp "1"]\n[FEN "7k/8/8/8/8/8/p7/7K b - - 0 15"]';
+  const game = parsePGN(tags + "\n\n15. ... a1=N *");
+  assert.equal(game.root.children[0].move.san, "a1=N");
+  assert.equal(
+    parsePGN(annotatedPGN(game.root, game.tags)).tags.Variant,
+    "From Position",
+  );
+  assert.throws(() => parsePGN('[Variant "From Position"]\n\n*'), /FEN/);
+  assert.throws(() => parsePGN('[Variant "From Position"]\n[FEN "bad"]\n\n*'));
+  assert.throws(
+    () => parsePGN(tags.replace("From Position", "Chess960") + "\n\n*"),
+    /standard chess/,
+  );
+});
