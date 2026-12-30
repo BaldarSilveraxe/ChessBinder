@@ -243,9 +243,12 @@ try {
     assert(await focused(a.locator('[data-piece="q"]')));
     await page.keyboard.press("Escape");
     await a.locator("#promotion").waitFor({ state: "hidden" });
+    // The dialog hides before its close event clears the selected pawn.
+    await a.locator("#board .selected").waitFor({ state: "detached" });
     assert.equal(await a.locator("#tree .move").count(), 1);
     await square("a7").press("Enter");
     await square("a8").press("Enter");
+    await a.locator("#promotion").waitFor({ state: "visible" });
     await page.keyboard.press("n");
     await a
       .locator('#board [data-square="a8"][aria-label="a8 White n"]')
