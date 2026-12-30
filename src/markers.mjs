@@ -1,5 +1,5 @@
 import { turnCaption, findKey } from "./game-tree.mjs";
-import { diagram } from "./notation.mjs";
+import { diagram } from "./shared/renderer.mjs";
 function markerData(n, marker = n.marker || {}) {
   let d = {
     fen: n.fen,

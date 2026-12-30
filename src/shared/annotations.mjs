@@ -185,7 +185,8 @@ function fill(menu, insert) {
     }
   }
 }
-window.binder = {
+export {
+  NAG_PATHS,
   NAG_META,
   NAG_MENU_GROUPS,
   NAG_MENU_SYMBOLS,
@@ -224,5 +225,3 @@ const NAG_PATHS = {
   better: ["0 0 24 24", "M3 17A9 9 0 0 1 21 17"],
   worse: ["0 0 24 24", "M19 3L5 10 19 17M5 21H19"],
 };
-
-window.binder.NAG_PATHS = NAG_PATHS;

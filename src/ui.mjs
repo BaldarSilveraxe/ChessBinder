@@ -1,3 +1,10 @@
+import { treeLine, markerButton } from "./tree-view.mjs";
+import { boardMarkup } from "./board.mjs";
+import { quick, fill } from "./shared/annotations.mjs";
+if (window === window.top)
+  document
+    .querySelectorAll('[data-action^="send-"]')
+    .forEach((button) => button.remove());
 import { showBackups } from "./recovery.mjs";
 import {
   gameEntry,
@@ -16,7 +23,6 @@ import {
 } from "./constants.mjs";
 import {
   node,
-  movePrefix,
   moveName,
   turnCaption,
   walk,
@@ -60,7 +66,7 @@ import {
   movesFence,
   gameFence,
   applyFigurineNotation,
-} from "./notation.mjs";
+} from "./shared/renderer.mjs";
 import { AutosaveStore } from "./storage.mjs";
 import {
   safeFilename,
@@ -382,7 +388,7 @@ function askPromotion(square, color) {
     button.dataset.piece = piece;
     const artwork = SHAPES[color === "w" ? piece.toUpperCase() : piece];
     button.innerHTML =
-      '<svg viewBox="0 0 33.75 33.75" aria-hidden="true">' +
+      '<svg viewBox="0 0 45 45" aria-hidden="true">' +
       artwork +
       "</svg>" +
       name +
@@ -501,46 +507,7 @@ function boardSquare(square, promotion) {
 }
 function renderBoard() {
   const chess = currentChess();
-  const target = picked
-    ? new Set(chess.moves({ square: picked, verbose: true }).map((m) => m.to))
-    : new Set();
-  const flip = orientation === "black";
-  let buf = "";
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++) {
-      let square = alpha[flip ? 7 - c : c] + (flip ? r + 1 : 8 - r),
-        p = chess.get(square),
-        piece = p ? (p.color === "w" ? p.type.toUpperCase() : p.type) : "";
-      let cl = ["square", (r + c) % 2 ? "dark" : "light"];
-      if (
-        selected.move &&
-        (selected.move.from === square || selected.move.to === square)
-      )
-        cl.push("last");
-      if (square === picked) cl.push("selected");
-      if (target.has(square)) cl.push("target");
-      buf +=
-        '<button type="button" tabindex="-1" class="' +
-        cl.join(" ") +
-        '" data-square="' +
-        square +
-        '" aria-label="' +
-        square +
-        (p ? " " + (p.color === "w" ? "White" : "Black") + " " + p.type : "") +
-        '">' +
-        (piece
-          ? '<svg viewBox="0 0 33.75 33.75" aria-hidden="true">' +
-            SHAPES[piece] +
-            "</svg>"
-          : "") +
-        (options.coordinates && c === 0
-          ? '<span class="coord rank">' + square[1] + "</span>"
-          : "") +
-        (options.coordinates && r === 7
-          ? '<span class="coord file">' + square[0] + "</span>"
-          : "") +
-        "</button>";
-    }
+  const buf = boardMarkup(chess, picked, orientation, selected, options);
   const active = document.activeElement?.dataset.square;
   $("board").innerHTML = buf;
   if (active) focusSquare(active);
@@ -556,45 +523,6 @@ function renderBoard() {
         : chess.isStalemate()
           ? " · Stalemate"
           : "");
-}
-function textNag(s) {
-  return NAG_META[s] ? nagSymbol(s) : esc("$" + s);
-}
-function markerButton(n) {
-  return (
-    '<button type="button" class="marker" data-marker-node="' +
-    n.id +
-    '" title="' +
-    esc("Edit diagram (FEN) — " + n.marker.caption) +
-    '" aria-label="' +
-    esc("Edit diagram for " + moveName(n)) +
-    '">▣ FEN</button>'
-  );
-}
-function treeLine(n, siblings = true) {
-  let b = "";
-  while (n) {
-    b += '<span class="num">' + movePrefix(n) + "</span> ";
-    if (n.before) b += '<span class="comment">' + esc(n.before) + " </span>";
-    b +=
-      '<button class="move' +
-      (n === selected ? " selected" : "") +
-      '" data-node="' +
-      n.id +
-      '">' +
-      esc(n.move.san) +
-      n.nags.map(textNag).join("") +
-      "</button>";
-    if (n.marker) b += markerButton(n);
-    if (n.after) b += ' <span class="comment">' + esc(n.after) + "</span>";
-    b += " ";
-    if (siblings)
-      for (const v of n.parent.children.slice(1))
-        b += '<div class="variant">' + treeLine(v, false) + "</div>";
-    n = n.children[0];
-    siblings = true;
-  }
-  return b;
 }
 function renderTree() {
   let t = $("tree"),
@@ -613,7 +541,7 @@ function renderTree() {
       : "") +
     "<div>" +
     (root.children.length
-      ? treeLine(root.children[0])
+      ? treeLine(root.children[0], selected)
       : '<span class="comment">Play a move to begin.</span>') +
     "</div>";
   if (options.figurine) applyFigurineNotation(t);
@@ -834,8 +762,8 @@ function changeNag(code) {
 }
 function initNags() {
   for (const [id, codes] of [
-    ["quality", parent.binder.quick[0]],
-    ["evaluation", parent.binder.quick[1]],
+    ["quality", quick[0]],
+    ["evaluation", quick[1]],
   ])
     $(id).innerHTML = codes
       .map(
@@ -849,7 +777,7 @@ function initNags() {
           "</button>",
       )
       .join("");
-  parent.binder.fill($("annotations"));
+  fill($("annotations"));
 }
 function openDiagram() {
   diagramNode = selected;

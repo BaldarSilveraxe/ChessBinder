@@ -1,5 +1,5 @@
-// The shell loads shared artwork and annotation definitions before creating editor frames.
-const { SHAPES, NAG_META, NAG_PATHS, annotationLabel } = parent.binder;
+import { SHAPES, PIECE_NOTICE } from "./artwork.mjs";
+import { NAG_META, NAG_PATHS } from "./annotations.mjs";
 const CONFIG = Object.freeze({
   version: "1.1.0",
   diagram: Object.freeze({
@@ -10,7 +10,7 @@ const CONFIG = Object.freeze({
     offset: 36,
     viewBox: 712,
     coordinateFontSize: 30,
-    pieceViewBox: 33.75,
+    pieceViewBox: 45,
     light: "#f4eedf",
     dark: "#a1ae9e",
     arrow: "#159a82",
@@ -40,14 +40,93 @@ const CONFIG = Object.freeze({
   }),
 });
 const alpha = "abcdefgh";
-const DIAGRAM_KEYS = new Set();
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const DIAGRAM_DEFAULT_KEYS = [
+  "size",
+  "orientation",
+  "coordinates",
+  "number",
+  "arrow-color",
+  "highlight-color",
+  "circle-color",
+];
+const DIAGRAM_KEYS = new Set([
+  "fen",
+  "arrows",
+  "highlight",
+  "caption",
+  "circles",
+  "circle",
+  ...DIAGRAM_DEFAULT_KEYS,
+]);
+function readEndnote(text, pos) {
+  if (text.slice(pos, pos + 2) !== "^[") return null;
+  let depth = 1;
+  for (let i = pos + 2; i < text.length; i++) {
+    if (text[i] === "\n" || text[i] === "\r") return null;
+    if (text[i] === "\\") {
+      if (/[\r\n]/.test(text[i + 1] || "")) return null;
+      i++;
+      continue;
+    }
+    if (text[i] === "`") {
+      // Skip a balanced inline code span without treating its brackets as note delimiters.
+      let end = i + 1;
+      while (text[end] === "`") end++;
+      const run = end - i;
+      let cursor = end;
+      while (cursor < text.length && !/[\r\n]/.test(text[cursor])) {
+        if (text[cursor] !== "`") {
+          cursor++;
+          continue;
+        }
+        let close = cursor + 1;
+        while (text[close] === "`") close++;
+        if (close - cursor === run) {
+          i = close - 1;
+          break;
+        }
+        cursor = close;
+      }
+      if (i >= end) continue;
+      i = end - 1;
+      continue;
+    }
+    if (text[i] === "[") depth++;
+    if (text[i] === "]" && --depth === 0) {
+      const content = text.slice(pos + 2, i);
+      return content.trim() ? { content, end: i + 1 } : null;
+    }
+  }
+  return null;
+}
+function noteReference(content, env) {
+  if (!env?.notes || env.inEndnote) return esc("^[" + content + "]");
+  const n = env.notes.push(content);
+  return (
+    '<sup class="endnote-ref" id="note-ref-' +
+    n +
+    '"><a href="#endnote-' +
+    n +
+    '" aria-label="Endnote ' +
+    n +
+    '">' +
+    n +
+    "</a></sup>"
+  );
+}
+// 03. Diagram and FEN engine
 function esc(s) {
   return String(s).replace(
     /[&<>"']/g,
     (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[c],
   );
 }
 function parseSquare(t) {
@@ -271,13 +350,23 @@ function diagram(data, index) {
   // Remove only the coordinate gutter when labels are disabled.
   const inset = coordinates ? 0 : cfg.offset - 2;
   const viewSize = cfg.viewBox - 2 * inset;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>Chess piece artwork: Cburnett (Wikimedia Commons), via Lichess / TeX Live mpchess MetaPost conversion; vector conversion under GPL-2.0-or-later. https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard ; source: https://ctan.org/tex-archive/graphics/metapost/contrib/macros/mpchess ; https://www.gnu.org/licenses/old-licenses/gpl-2.0.html</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels}</g></svg>`;
   const caption = data.caption
     ? `<figcaption>${esc(data.caption)}</figcaption>`
     : "";
   return `<figure class="diagram" style="width:${limit}px" data-index="${index}" data-numbered="${numbered}">${svg}${caption}<div class="diagram-toolbar"><button type="button" class="export-svg" aria-label="Save this chess diagram as SVG">Save SVG</button></div></figure>`;
 }
-
+function diagramFence(tokens, idx, warnings, defaults = {}) {
+  try {
+    return diagram(
+      { ...defaults, ...params(tokens[idx].content, warnings) },
+      idx,
+    );
+  } catch (err) {
+    return `<div class="diagram-error">Chess diagram error: ${esc(err.message)}</div>`;
+  }
+}
+// 03a. Contextual diagram editing: source positions come from Markdown-it's fence tokens.
 function nagSymbol(code) {
   const meta = NAG_META[code];
   if (!meta || code === 0) return "";
@@ -496,7 +585,8 @@ function movesFence(content, warnings = [], env = null) {
   if (variations.length) warnings.push("Unclosed variation in moves block.");
   return rendered;
 }
-
+// 06. Game header formatting
+// PGN tag-pair reader; unrelated platform-specific tags are not rendered.
 function parseGameTags(content) {
   const tags = Object.create(null);
   const tagPattern =
@@ -641,6 +731,7 @@ function gameFence(content) {
     "</header>\n"
   );
 }
+// 07. Markdown parser and extensions
 const FAN_NAMES = {
   K: "King",
   Q: "Queen",
@@ -691,9 +782,9 @@ const boldArtworkCache = new Map();
 function boldFigurineArtwork(markup) {
   if (boldArtworkCache.has(markup)) return boldArtworkCache.get(markup);
   const bold = markup.replace(
-    /stroke-width:\s*(\d*\.?\d+)(?=\s*;)/g,
-    (_, width) =>
-      "stroke-width: " +
+    /(stroke-width(?::\s*|="))(\d*\.?\d+)/g,
+    (_, prefix, width) =>
+      prefix +
       Number((Number(width) * CONFIG.notation.boldStrokeScale).toFixed(6)),
   );
   boldArtworkCache.set(markup, bold);
@@ -719,9 +810,9 @@ function makeFigurine(piece, bold = false, italic = false) {
   const artwork = bold ? boldFigurineArtwork(SHAPES[piece]) : SHAPES[piece];
   // Shear around the center of the figurine: the top leans right, the inline size stays fixed.
   svg.innerHTML = italic
-    ? '<g transform="translate(16.875 16.875) skewX(' +
+    ? '<g transform="translate(22.5 22.5) skewX(' +
       -CONFIG.notation.italicAngle +
-      ') translate(-16.875 -16.875)">' +
+      ') translate(-22.5 -22.5)">' +
       artwork +
       "</g>"
     : artwork;
@@ -764,16 +855,36 @@ function applyFigurineNotation(root) {
     n.replaceWith(frag);
   }
 }
+// Render annotations in ordinary visible Markdown, independently of figurines.
 
 export {
-  alpha,
   SHAPES,
-  esc,
-  diagram,
   NAG_META,
+  CONFIG,
+  START_FEN,
+  DIAGRAM_DEFAULT_KEYS,
+  readEndnote,
+  noteReference,
+  esc,
+  parseSquare,
+  parseFen,
+  params,
+  diagramColor,
+  diagramToggle,
+  diagram,
+  diagramFence,
   nagSymbol,
-  annotationLabel,
+  annotationTokens,
+  annotationSpacing,
   movesFence,
+  parseGameTags,
+  formatGameDate,
+  compactGameFence,
   gameFence,
+  figurineIsBold,
+  figurineIsItalic,
+  makeFigurine,
+  visibleTextNodes,
   applyFigurineNotation,
 };
+export { alpha };

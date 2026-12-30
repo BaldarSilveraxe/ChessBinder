@@ -16,8 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Check committed browser bundle
-        run: git diff --exit-code -- js/chessannotator.js
+      - name: Check committed browser bundles and artwork
+        run: git diff --exit-code -- js/chessannotator.js js/chessmarkdown.js src/shared/artwork.mjs
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

@@ -1,4 +1,5 @@
 const apps = {
+    about: "about.html",
     markdown: "chessmarkdown.html",
     annotator: "chessannotator.html",
   },

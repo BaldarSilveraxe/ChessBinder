@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --import ./tests/setup.mjs --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
-    "benchmark": "node --import ./tests/setup.mjs tests/benchmark.mjs --incremental",
-    "benchmark:full": "node --import ./tests/setup.mjs tests/benchmark.mjs"
+    "benchmark": "node tests/benchmark.mjs --incremental",
+    "benchmark:full": "node tests/benchmark.mjs"
   },
   "dependencies": {
     "chess.js": "1.4.0"
