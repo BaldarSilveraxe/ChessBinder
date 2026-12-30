@@ -22,6 +22,16 @@ In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram t
 - Standard chess games can start from a valid FEN with the From Position variant tag. Chess960 is unsupported.
 - Both annotation menus include the four additional compensation assessments ($42, $43, $46 and $47) and the extended equivalent-alternative annotation ($144).
 
+## Large collections and recovery
+
+Ordinary edits keep a history entry for the affected game. Undo follows the edit back to that game even after you switch games. Adding, removing, opening, importing or restoring games uses a full collection checkpoint. Those operations can still take longer on large collections. History is bounded and does not survive a reload.
+
+Autosave reuses unchanged game data and writes a complete project in the existing storage format. Browser quotas still apply. Export a ChessPGNMarkdown project to keep a separate copy, especially before opening a large collection.
+
+Under **File → Manage recovery backups**, review backup dates and sizes, download a copy, restore a validated project, or delete an older backup after confirmation. These are recovery copies from storage conflicts and failed restores, not a revision history. The newest copy and any backup protecting an active recovery are locked against deletion. Cleanup is manual. The storage figure estimates local storage used across the current origin, including other apps on the same host.
+
+If autosave is paused, restoring a backup does not authorize replacing the protected draft. Review the restored collection, save a copy, then use the recovery panel to resume autosave. Damaged backups remain available for download.
+
 ## Build the offline edition
 
 Install Node.js 24 with npm. Run these commands from the repository root.
@@ -46,10 +56,16 @@ Open `dist/ChessBinder.html` directly in a browser. It embeds both editors, artw
 | src/pgn-parser.mjs and src/pgn-serializer.mjs | PGN import and export |
 | src/game-tree.mjs, src/markers.mjs and src/project.mjs | Move trees, diagrams and project files |
 | src/chessmarkdown.mjs and src/notation.mjs | Publishing output and preview |
-| src/storage.mjs, src/export.mjs and src/constants.mjs | Recovery, printing and defaults |
+| src/history.mjs | History and autosave serialization cache |
+| src/storage.mjs and src/recovery.mjs | Autosave conflict protection and backup management |
+| src/export.mjs and src/constants.mjs | Printing, downloads and defaults |
 | build.mjs | Bundling and offline packaging |
 
 Both same-origin editor frames read `parent.binder`, initialized by the shell before navigation. ChessAnnotator calls `parent.appendStudy`. The shell confirms the request, loads ChessMarkdown if necessary and calls its `appendStudyText` function. An unavailable editor produces a warning. The shell retains open frames so switching tools preserves active work.
+
+## Performance measurements
+
+Run `npm run benchmark` for warm autosave serialization and single-game history restoration on 50, 200, 500 and 1,000 synthetic 40-move games. Run `npm run benchmark:full` for whole-collection serialization and restoration with the current parser. The timings exclude DOM rendering and browser storage I/O. Machine performance and game complexity affect the results.
 
 ## Tests
 
@@ -59,7 +75,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Run the build first. The model tests cover PGN round trips, collections, project markers, storage and printing. The Chromium checks run the Markdown self-tests and exercise navigation, transfers, PGN import and export, narrow displays and transfer failure in both editions. CI also checks that the tracked bundle is current.
+Run the build first. The model tests cover PGN round trips, collections, project markers, storage and printing. The browser harness loads tests/markdown-checks.js into a separate test-only page. Production editors contain no self-test runner. Chromium checks then exercise navigation, transfers, PGN import and export, narrow displays and transfer failure in both editions. CI also checks that the tracked bundle is current.
 
 Use descriptive commit subjects such as “Keep Markdown status visible on narrow screens” or “Test PGN variations through import and export”.
 

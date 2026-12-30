@@ -1175,3 +1175,33 @@ dialog pre {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+#backup-manager p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+#backup-summary {
+  color: #345e65;
+  font-weight: 600;
+}
+#backup-list {
+  list-style: none;
+  padding: 0;
+  max-height: 42vh;
+  overflow: auto;
+}
+#backup-list li {
+  border-top: 1px solid #cdd9df;
+  padding: 12px 0;
+  font-size: 14px;
+}
+#backup-list li div {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+#backup-warning,
+#backup-list button:last-child {
+  color: #a42a26;
+}

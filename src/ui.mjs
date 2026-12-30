@@ -1,3 +1,10 @@
+import { showBackups } from "./recovery.mjs";
+import {
+  gameEntry,
+  restoreGame,
+  pushHistory,
+  SnapshotCache,
+} from "./history.mjs";
 import { Chess } from "chess.js";
 import {
   START,
@@ -76,7 +83,6 @@ let games = [],
   redo = [],
   previewMode = "preview",
   commentMode = "after",
-  parserNote = "",
   diagramNode = null,
   options = { ...DEFAULT_OPTIONS };
 function status(s, error = false) {
@@ -108,14 +114,15 @@ function markdown() {
 // changes to the aliases (headers, selected move, board orientation) before
 // switching games or serializing the collection.
 function captureActive() {
-  if (games[activeGame])
+  if (games[activeGame]) {
+    cache.invalidate(games[activeGame]);
     Object.assign(games[activeGame], {
       root,
       tags,
       selected,
       orientation,
-      note: parserNote,
     });
+  }
 }
 function allPGN(raw = false) {
   captureActive();
@@ -128,8 +135,10 @@ function projectData() {
 function projectMarkdown() {
   return buildProjectMarkdown(projectData());
 }
+const cache = new SnapshotCache();
 function snapshot() {
-  return JSON.stringify(projectData());
+  captureActive();
+  return cache.snapshot({ games, activeGame, options, filename });
 }
 const RENDER_DELAY = 180;
 const SAVE_DELAY = 550;
@@ -239,20 +248,13 @@ function archiveDownload() {
 }
 function downloadLastRecovery() {
   try {
-    const storage = localStorage,
-      keys = [];
-    for (let i = 0; i < storage.length; i++) {
-      const k = storage.key(i);
-      if (k?.startsWith("chessBinderPGNProjectV0.recovery.")) keys.push(k);
-    }
-    keys.sort();
-    const k = keys.at(-1);
-    if (!k) {
+    const latest = autosave.recoveryInventory().items[0];
+    if (!latest) {
       status("No browser recovery backup was found.");
       return;
     }
     downloadFile(
-      storage.getItem(k),
+      autosave.readBackup(latest),
       "chesspgn-recovery-backup.json",
       "application/json",
     );
@@ -277,7 +279,7 @@ function resumeAutosave() {
 function activateGame(index) {
   activeGame = index;
   const g = games[index];
-  ({ root, tags, selected, orientation, note: parserNote } = g);
+  ({ root, tags, selected, orientation } = g);
   picked = null;
   diagramNode = null;
 }
@@ -292,19 +294,29 @@ function restore(data) {
   filename = typeof data.filename === "string" ? data.filename : "game";
   syncOptions();
 }
-function pushHistory(stack, value) {
-  stack.push(value);
-  // Keep the last undo even for a large collection; otherwise cap memory.
-  let total = stack.reduce((sum, item) => sum + item.length, 0);
-  while (stack.length > 1 && (stack.length > 60 || total > 16000000))
-    total -= stack.shift().length;
+function historyEntry(index) {
+  if (index === null) return { index: null, raw: snapshot() };
+  captureActive();
+  return gameEntry({ games }, index);
 }
-function checkpoint() {
-  pushHistory(undo, snapshot());
+// Null denotes a change to collection membership or order.
+function beginChange(index = activeGame) {
+  pushHistory(undo, historyEntry(index));
   redo = [];
 }
-function beginChange() {
-  checkpoint();
+function stepHistory(from, to) {
+  if (!from.length) return;
+  const entry = from.at(-1);
+  const inverse = historyEntry(entry.index);
+  // Validate before changing the model or consuming the undo step.
+  if (entry.index === null) restore(JSON.parse(entry.raw));
+  else {
+    games[entry.index] = restoreGame(entry);
+    activateGame(entry.index);
+  }
+  from.pop();
+  pushHistory(to, inverse);
+  changed(from === undo ? "Undo." : "Redo.");
 }
 function changed(message) {
   renderPending = false;
@@ -741,6 +753,7 @@ function savePDF() {
 function gameLabel(g) {
   return (g.tags.White || "White") + " — " + (g.tags.Black || "Black");
 }
+let renderedGames;
 function renderCollection() {
   captureActive();
   const multiple = games.length > 1;
@@ -748,15 +761,18 @@ function renderCollection() {
   $("game-count").textContent =
     "Game " + (activeGame + 1) + " of " + games.length;
   const select = $("game-select");
-  select.replaceChildren(
-    ...games.map((g, i) => {
-      const opt = document.createElement("option");
-      opt.value = String(i);
-      opt.textContent =
-        i + 1 + ". " + gameLabel(g) + " · " + (g.tags.Result || "*");
-      return opt;
-    }),
-  );
+  const label = (g, i) =>
+    i + 1 + ". " + gameLabel(g) + " · " + (g.tags.Result || "*");
+  if (renderedGames !== games || select.options.length !== games.length) {
+    select.replaceChildren(
+      ...games.map((g, i) => new Option(label(g, i), String(i))),
+    );
+    renderedGames = games;
+  } else {
+    const current = select.options[activeGame],
+      text = label(games[activeGame], activeGame);
+    if (current.textContent !== text) current.textContent = text;
+  }
   select.value = String(activeGame);
   $("previous-game").disabled = activeGame === 0;
   $("next-game").disabled = activeGame === games.length - 1;
@@ -892,6 +908,17 @@ function action(a) {
     case "download-recovery":
       archiveDownload();
       break;
+    case "manage-backups":
+      showBackups(autosave, (raw) => {
+        const previous = historyEntry(null);
+        restore(JSON.parse(raw));
+        pushHistory(undo, previous);
+        redo = [];
+        changed(
+          "Recovery backup opened. Use Undo to return to the previous collection.",
+        );
+      });
+      break;
     case "download-last-recovery":
       downloadLastRecovery();
       break;
@@ -900,13 +927,13 @@ function action(a) {
       break;
     case "new":
       if (!confirmReplace()) return;
-      beginChange();
+      beginChange(null);
       loadPGN(tagText(DEFAULT_TAGS) + "\n\n*", "untitled");
       changed("New game.");
       break;
     case "add-game":
       checkAppend(1);
-      beginChange();
+      beginChange(null);
       appendGames([parsePGN(tagText(DEFAULT_TAGS) + "\n\n*")]);
       changed("Added game " + (activeGame + 1) + ".");
       break;
@@ -922,7 +949,7 @@ function action(a) {
         )
       )
         return;
-      beginChange();
+      beginChange(null);
       games.splice(activeGame, 1);
       activateGame(Math.min(activeGame, games.length - 1));
       if (games.length === 1) pgnScope = "current";
@@ -939,7 +966,7 @@ function action(a) {
       break;
     case "demo":
       if (!confirmReplace()) return;
-      beginChange();
+      beginChange(null);
       loadPGN(EXAMPLE, "example");
       let b = root.children[0].children[0].children[0];
       b.marker = validatedMarker(b, {
@@ -967,7 +994,7 @@ function action(a) {
       const append = $("append-paste").checked;
       if (append) checkAppend(parsed.length);
       if (!append && !confirmReplace()) return;
-      beginChange();
+      beginChange(null);
       if (append) appendGames(parsed);
       else replaceGames(parsed, "imported-game");
       $("paste-dialog").close();
@@ -1019,24 +1046,10 @@ function action(a) {
       changed("Game headers updated.");
       break;
     }
-    case "undo": {
-      if (!undo.length) return;
-      let present = snapshot();
-      restore(JSON.parse(undo.at(-1)));
-      undo.pop();
-      pushHistory(redo, present);
-      changed("Undo.");
-      break;
-    }
-    case "redo": {
-      if (!redo.length) return;
-      let present = snapshot();
-      restore(JSON.parse(redo.at(-1)));
-      redo.pop();
-      pushHistory(undo, present);
-      changed("Redo.");
-      break;
-    }
+    case "undo":
+      return stepHistory(undo, redo);
+    case "redo":
+      return stepHistory(redo, undo);
     case "promote": {
       if (!selected.parent) return;
       beginChange();
@@ -1316,7 +1329,7 @@ $("file").addEventListener("change", async () => {
     let text = await f.text();
     flushPending();
     if (!confirmReplace()) return;
-    let saved = snapshot();
+    let saved = historyEntry(null);
     if (
       f.name.toLowerCase().endsWith(".md") ||
       /^\s*# ChessPGNMarkdown\s*$/m.test(text)
@@ -1346,7 +1359,7 @@ $("append-file").addEventListener("change", async () => {
     const parsed = parsePGNCollection(await f.text());
     checkAppend(parsed.length);
     flushPending();
-    beginChange();
+    beginChange(null);
     appendGames(parsed);
     changed("Appended " + parsed.length + " game(s).");
   } catch (e) {

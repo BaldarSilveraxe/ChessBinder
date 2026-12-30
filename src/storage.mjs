@@ -59,6 +59,46 @@ export class AutosaveStore {
     }
   }
 
+  // Count UTF-16 code units for a rough localStorage estimate. Browser quotas vary.
+  recoveryInventory() {
+    const storage = this.getStorage(),
+      items = [];
+    let totalBytes = 0;
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key) continue;
+      const raw = storage.getItem(key);
+      if (raw === null) continue;
+      const bytes = 2 * (key.length + raw.length);
+      totalBytes += bytes;
+      if (key.startsWith(RECOVERY_PREFIX))
+        items.push({ key, raw, bytes, protected: key === this.backupKey });
+    }
+    items.sort((a, b) => b.key.localeCompare(a.key, "en", { numeric: true }));
+    if (items.length) items[0].protected = true;
+    return { items, totalBytes };
+  }
+
+  readBackup(item) {
+    if (!item.key.startsWith(RECOVERY_PREFIX))
+      throw Error("Invalid backup key.");
+    const current = this.getStorage().getItem(item.key);
+    if (current === null || current !== item.raw)
+      throw Error("Backup changed. Reopen the list.");
+    return current;
+  }
+
+  deleteBackup(item) {
+    // Recheck both the contents and protected status after confirmation.
+    const found = this.recoveryInventory().items.find(
+      (other) => other.key === item.key,
+    );
+    if (!found || found.protected || item.protected)
+      throw Error("This backup is protected or no longer available.");
+    this.readBackup(item);
+    this.getStorage().removeItem(item.key);
+  }
+
   protect(raw, reason) {
     this.expected = raw;
     this.blocked = true;

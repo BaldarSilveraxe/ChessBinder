@@ -31,6 +31,41 @@ await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const origin = "http://127.0.0.1:" + server.address().port + "/";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
+  // Only this test page receives the private Markdown diagnostic functions.
+  const diagnostic = await browser.newPage();
+  const checks = await readFile("tests/markdown-checks.js", "utf8");
+  const sourceJS = await readFile("js/chessmarkdown.js", "utf8");
+  assert(!sourceJS.includes("function runTests("));
+  assert(
+    !(await readFile("dist/ChessBinder.html", "utf8")).includes(
+      "function runTests(",
+    ),
+  );
+  await diagnostic.route("**/js/chessmarkdown.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: sourceJS.replace(
+        "  initialize();",
+        () => checks + "\n  initialize();",
+      ),
+    }),
+  );
+  await diagnostic.goto(origin + "#markdown");
+  const diagnosticFrame = await (
+    await diagnostic.locator("iframe").elementHandle()
+  ).contentFrame();
+  await diagnosticFrame.waitForFunction(
+    () => typeof window.runMarkdownChecks === "function",
+  );
+  const results = await diagnosticFrame.evaluate(() =>
+    window.runMarkdownChecks(),
+  );
+  assert(
+    results.passed >= 44 && !results.failed,
+    JSON.stringify(results.results.filter((t) => !t.passed)),
+  );
+  console.log(results.passed, "Markdown checks passed");
+  await diagnostic.close();
   for (const url of [
     origin,
     pathToFileURL(resolve("dist/ChessBinder.html")).href,
@@ -205,11 +240,7 @@ try {
       await m.locator("#status").innerText(),
       /Diagram inserted on page 1/,
     );
-    const results = await md.evaluate(() => ChessMarkdown.runTests());
-    assert(
-      results.passed >= 44 && !results.failed,
-      JSON.stringify(results.results.filter((t) => !t.passed)),
-    );
+    assert(await md.evaluate(() => !ChessMarkdown.runTests));
     assert.deepEqual(
       await a.locator("#annotations button").allTextContents(),
       await m.locator("#annotations button").allTextContents(),
@@ -250,14 +281,81 @@ try {
     await editor("annotator");
     await action("send-game");
     assert(messages.at(-1).includes("Could not confirm"));
+    await editor("annotator");
+    await load(
+      game +
+        '\n\n[White "Second"]\n[Black "Other"]\n[Result "*"]\n\n1. c4 e5 *',
+    );
+    const after = a.locator("#after");
+    const count = () => a.locator("#game-select option").count();
+    assert.equal(await count(), 2);
+    await after.fill("First note");
+    await action("next-game");
+    await after.fill("Second note");
+    await action("previous-game");
+    await action("undo");
+    assert.equal(await a.locator("#game-select").inputValue(), "1");
+    assert.equal(await after.inputValue(), "");
+    await action("redo");
+    assert.equal(await after.inputValue(), "Second note");
+    await action("remove-game");
+    await action("undo");
+    assert.equal(await count(), 2);
+    await action("undo");
+    assert.equal(await after.inputValue(), "");
+    await action("redo");
+    await action("previous-game");
+    assert.equal(await after.inputValue(), "First note");
+    await action("add-game");
+    assert.equal(await count(), 3);
+    await action("undo");
+    assert.equal(await count(), 2);
+    await action("next-game");
+    assert.equal(await after.inputValue(), "Second note");
+    await action("previous-game");
+    await action("next-game");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector("iframe:not([hidden])")
+          .contentDocument.querySelector("#autosave-status").dataset.state ===
+        "saved",
+    );
+    await page.reload();
+    await a.locator("#after").waitFor();
+    assert.equal(await after.inputValue(), "Second note");
+    await action("previous-game");
+    assert.equal(await after.inputValue(), "First note");
+    await action("next-game");
+    await page.evaluate(() => {
+      const key = "chessBinderPGNProjectV0",
+        prefix = key + ".recovery.";
+      localStorage.setItem(prefix + "20260101000000000", "broken");
+      localStorage.setItem(
+        prefix + "20260102000000000",
+        localStorage.getItem(key),
+      );
+    });
+    await action("add-game");
+    await action("manage-backups");
+    const rows = a.locator("#backup-list li");
+    assert.equal(await rows.count(), 2);
+    assert(await rows.first().getByText("Delete").isDisabled());
+    await rows.last().getByText("Restore").click();
+    assert((await a.locator("#backup-warning").textContent()).length > 0);
+    assert.equal(await count(), 3);
+    await rows.last().getByText("Delete").click();
+    assert.equal(await rows.count(), 1);
+    await rows.first().getByText("Restore").click();
+    assert.equal(await count(), 2);
+    await action("undo");
+    assert.equal(await count(), 3);
+    await action("redo");
+    assert.equal(await count(), 2);
     await page.locator('nav a[href="#home"]').click();
     await clean();
     assert.deepEqual(errors, []);
-    console.log(
-      url,
-      results.passed,
-      "Markdown tests and integration checks passed",
-    );
+    console.log(url, "production integration checks passed");
     await page.close();
   }
 } finally {

@@ -10,7 +10,7 @@ See [GPL version 2](THIRD_PARTY_LICENSES.txt) and [the Wikimedia artwork collect
 
 ## Bundled software
 
-- chess.js and the @mliebelt PGN packages have their notices in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+- chess.js has its notice in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 - Markdown-it includes its MIT notice in [vendor/markdown-it.min.js](vendor/markdown-it.min.js).
 - Dependency versions are pinned in package-lock.json for the annotator build. Markdown-it is vendored separately.
 
