@@ -109,6 +109,13 @@ try {
       await d.accept();
     });
     await page.goto(url);
+    await page.click('section a[href="#viewer"]');
+    const viewer = page.frameLocator('iframe[title="ChessViewer — ChessBinder"]');
+    await viewer.locator("#next").click();
+    await page.click('nav a[href="#home"]');
+    await page.click('nav a[href="#viewer"]');
+    await viewer.locator("#caption").waitFor();
+    assert.equal(await viewer.locator("#caption").innerText(), "1. d4");
     await page.click('nav a[href="#about"]');
     const about = page.frameLocator('iframe[title="About — ChessBinder"]');
     assert.match(
