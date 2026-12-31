@@ -97,6 +97,8 @@ export async function testViewer(browser, origin) {
     await click("#options");
     await p.check("#hide");
     await click("#settings .close");
+    // The native dialog dispatches close on a later task, after the click.
+    await p.locator("#bar").waitFor({ state: "hidden" });
     assert.equal(await p.locator(".diamond:visible,#bar:visible").count(), 0);
     assert.deepEqual(errors, []);
     await p.close();
