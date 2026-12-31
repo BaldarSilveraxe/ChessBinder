@@ -33,7 +33,12 @@ export async function testViewer(browser, origin) {
     const at = async (name) =>
       assert.equal(await p.innerText("#caption"), name);
     await click("#next");
+    await at("2... g6");
+    assert.match(await p.innerText("#ending"), /parent variation/);
+    await click("#next");
     await at("2... d5");
+    await click("#next");
+    await at("3. Bf4");
     await click("#next");
     await at("3. Bf4");
     await click("#next");
@@ -50,6 +55,16 @@ export async function testViewer(browser, origin) {
     await click("details .move");
     await at("1... d6");
     await p.keyboard.press("ArrowRight");
+    await at("1... d6");
+    assert.match(await p.innerText("#ending"), /mainline/);
+    assert.equal(await p.innerText("#next"), "↩");
+    assert(await p.isVisible(".resume.pending"));
+    await click("#prev");
+    assert(await p.isHidden("#ending"));
+    await at("1... d6");
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("ArrowRight");
+    assert(await p.isHidden("#ending"));
     await at("1... e5");
     await click("#next");
     await at("2. Nf3");
@@ -122,6 +137,23 @@ export async function testViewer(browser, origin) {
     await click("#settings .close");
     await p.waitForSelector(".diamond:visible", { timeout: 60000 });
     assert.equal(await p.innerText("#numberValue"), "Checkmate");
+    const fill = p.locator("#bar div");
+    const old = await fill.evaluate((el) => el.style.transform);
+    await click("#first");
+    assert(await p.isVisible("#bar"));
+    await p.waitForFunction(
+      (old) => document.querySelector("#bar div").style.transform !== old,
+      old,
+    );
+    assert.notEqual(
+      await fill.evaluate((el) => getComputedStyle(el).transitionDuration),
+      "0s",
+    );
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await fill.evaluate((el) => getComputedStyle(el).transitionDuration),
+      "0s",
+    );
     await click("#options");
     await p.check("#hide");
     await click("#settings .close");

@@ -166,7 +166,9 @@ function notation() {
       const target = resumeAt(n);
       const label = esc("Return to " + moveName(target));
       html +=
-        '<button class="resume" data-node="' +
+        '<button class="resume" id="return-' +
+        n.id +
+        '" data-node="' +
         target.id +
         '" title="' +
         label +
@@ -229,9 +231,9 @@ function display(value) {
           ? "M" + Math.abs(value.mate)
           : Math.abs(pawns).toFixed(2))
     : "";
-  $("bar").firstElementChild.style.height =
-    50 + 49 * Math.tanh(pawns / 4) + "%";
-  $("bar").style.visibility = "visible";
+  $("bar").firstElementChild.style.transform =
+    "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+  $("bar").removeAttribute("aria-busy");
   $("status").textContent = "";
 }
 function render() {
@@ -240,6 +242,7 @@ function render() {
   notation();
   $("status").textContent = "";
   $("bar").hidden = true;
+  $("bar").firstElementChild.style.removeProperty("transform");
   if (
     opts.engine &&
     !opts.hide &&
@@ -253,6 +256,7 @@ function render() {
       display,
       (n) => ($("m" + n.id).nextElementSibling.hidden = false),
       () => {
+        $("bar").hidden = true;
         $("status").textContent = "Engine unavailable";
       },
     );
@@ -268,6 +272,7 @@ function opening(n) {
 }
 function navigate(n, animate = true) {
   if (!n) return;
+  setEnding(false);
   const previous = current;
   current = n;
   book.querySelector("[aria-current]")?.removeAttribute("aria-current");
@@ -298,7 +303,7 @@ function navigate(n, animate = true) {
     opts,
   );
   $("bar").style.transform = black ? "rotate(180deg)" : "";
-  $("bar").style.visibility = "hidden";
+  if (!$("bar").hidden) $("bar").setAttribute("aria-busy", "true");
   review?.run();
   $("first").disabled = !n.parent;
   $("prev").disabled = !trail.length && !n.parent;
@@ -319,7 +324,8 @@ function forward(n) {
   return n.children[0] || resumeAt(n);
 }
 function visit(target) {
-  if (!target || target === current) return;
+  if (target === current) return setEnding(false);
+  if (!target) return;
   trail.push(current);
   navigate(target);
 }
@@ -327,8 +333,45 @@ $("first").onclick = () => {
   trail.length = 0;
   navigate(game.root, false);
 };
-$("prev").onclick = () => navigate(trail.pop() || current.parent);
-$("next").onclick = () => visit(forward(current));
+// The return cue is a reading step only. Keep the position, engine and
+// navigation history intact until the reader advances again.
+function setEnding(active) {
+  $("ending").hidden = !active;
+  const next = $("next");
+  next.textContent = active ? "↩" : "›";
+  const label = active
+    ? "Return to " + moveName(resumeAt(current))
+    : "Next move";
+  next.title = label + " (Right)";
+  next.setAttribute("aria-label", label);
+  if (!current) return;
+  const marker = $("return-" + current.id);
+  if (!marker) return;
+  marker.classList.toggle("pending", active);
+  if (active) {
+    $("destination").textContent = marker.closest("details details")
+      ? "Advance to return to the parent variation."
+      : "Advance to return to the mainline.";
+    for (
+      let p = marker.closest("details");
+      p;
+      p = p.parentElement.closest("details")
+    )
+      p.open = true;
+    const bounds = book.getBoundingClientRect(),
+      rect = marker.getBoundingClientRect();
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom)
+      book.scrollTop += rect.top - bounds.top - bounds.height / 2;
+  }
+}
+$("prev").onclick = () => {
+  if (!$("ending").hidden) return setEnding(false);
+  navigate(trail.pop() || current.parent);
+};
+$("next").onclick = () => {
+  if (!current.children.length && $("ending").hidden) return setEnding(true);
+  visit(forward(current));
+};
 $("last").onclick = () => {
   let end = current;
   while (end.children.length) {
@@ -354,6 +397,7 @@ document.addEventListener("keydown", (e) => {
   }[e.key];
   if (!action) return;
   e.preventDefault();
+  if (e.repeat && action === "next" && !$("ending").hidden) return;
   $(action).click();
 });
 $("flip").onclick = () => {
