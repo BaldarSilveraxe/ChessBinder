@@ -62,10 +62,22 @@ function inline(file) {
       return "<script>" + source + "</script>";
     });
 }
+// Store the unmodified worker and network in the portable edition only.
+const packedEngine = ["js", "wasm"].map((ext) =>
+  readFileSync("vendor/stockfish/stockfish-19-lite-single." + ext).toString(
+    "base64",
+  ),
+);
 const pages = {
   about: inline("about.html"),
   markdown: inline("chessmarkdown.html"),
-  annotator: inline("chessannotator.html"),
+  annotator: inline("chessannotator.html").replace(
+    "<body>",
+    () =>
+      '<body><script type="application/json" id="packed-engine">' +
+      JSON.stringify(packedEngine) +
+      "</script>",
+  ),
 };
 const data = JSON.stringify(pages).replaceAll("<", "\\u003c");
 const html = inline("index.html")

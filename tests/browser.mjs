@@ -6,6 +6,7 @@ import { resolve, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 const types = {
+  ".wasm": "application/wasm",
   ".js": "application/javascript",
   ".html": "text/html",
   ".svg": "image/svg+xml",
@@ -569,6 +570,50 @@ try {
     assert.equal(await count(), 3);
     await action("redo");
     assert.equal(await count(), 2);
+    // Use the actual single-threaded engine in both hosted and file: modes.
+    const original = await load("1. f3 e5 2. g4 Qh4# 0-1");
+    await optionsMenu.click();
+    await a.locator('[data-action="engine"]').click();
+    const engineToggle = a.locator("#review-enabled");
+    const closeSettings = () => a.locator("#engine-settings .primary").click();
+    assert(!(await engineToggle.isChecked()));
+    assert.equal(await a.locator("#review-threshold").inputValue(), "50");
+    assert.equal(await a.locator("#review-scope").inputValue(), "main");
+    await engineToggle.check();
+    await closeSettings();
+    await a
+      .locator("#review-progress")
+      .filter({ hasText: "Review complete" })
+      .waitFor({ timeout: 90000 });
+    const flag = a
+      .locator("#tree .move")
+      .filter({ hasText: "g4" })
+      .locator("xpath=following-sibling::*[1][@class='review-diamond']");
+    assert.equal(await flag.innerText(), "◇");
+    assert.equal(await flag.getAttribute("title"), null);
+    assert.equal(await flag.evaluate((el) => el.tabIndex), -1);
+    assert.equal(await flag.getAttribute("role"), "img");
+    const selection = await a.locator("#selected-label").textContent();
+    await flag.click();
+    assert.equal(await a.locator("dialog[open]").count(), 0);
+    assert.equal(await a.locator("#selected-label").textContent(), selection);
+    assert.equal(await flag.count(), 1);
+    assert.equal(await a.locator("#output-text").textContent(), original);
+    await action("engine");
+    await a.locator("#review-threshold").selectOption("200");
+    assert.equal(
+      await a.locator("#review-progress").textContent(),
+      "Review complete",
+    );
+    await engineToggle.uncheck();
+    assert.equal(await a.locator(".review-diamond").count(), 0);
+    await engineToggle.check();
+    assert.equal(await flag.count(), 1);
+    await closeSettings();
+    await action("engine");
+    await engineToggle.uncheck();
+    await closeSettings();
+    assert.equal(await a.locator("#output-text").textContent(), original);
     await page.locator('nav a[href="#home"]').click();
     await clean();
     assert.deepEqual(errors, []);

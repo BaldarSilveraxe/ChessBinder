@@ -1,3 +1,4 @@
+import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
 import { openingNote } from "./openings.mjs";
 import { treeLine, markerButton, commentLink } from "./tree-view.mjs";
@@ -78,6 +79,7 @@ import {
 } from "./export.mjs";
 
 const $ = (id) => document.getElementById(id);
+const review = createReview($);
 let games = [],
   activeGame = 0,
   pgnScope = "current",
@@ -554,6 +556,7 @@ function renderTree() {
       : '<span class="comment">Play a move to begin.</span>') +
     "</div>";
   if (options.figurine) applyFigurineNotation(t);
+  review.refresh(root, selected);
   t.scrollTop = old;
   let cur = t.querySelector(".move.selected");
   if (cur) {
@@ -1161,6 +1164,9 @@ function action(a) {
       break;
     case "help":
       $("help-dialog").showModal();
+      break;
+    case "engine":
+      $("engine-settings").showModal();
       break;
     case "licenses":
       $("licenses-dialog").showModal();

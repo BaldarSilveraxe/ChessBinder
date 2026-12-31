@@ -1,0 +1,133 @@
+import { Chess } from "chess.js";
+import { walk } from "./game-tree.mjs";
+
+export const thresholds = [25, 50, 75, 100, 150, 200];
+export function reviewNodes(root, selected, scope) {
+  const nodes = [];
+  if (scope === "all") {
+    walk(root, (n) => {
+      if (n.parent) nodes.push(n);
+    });
+    return nodes;
+  }
+  let first = root.children[0];
+  if (scope === "variation") {
+    first = selected;
+    while (first.parent && first.parent.children[0] === first)
+      first = first.parent;
+    if (!first.parent) return [];
+  }
+  for (let n = first; n; n = n.children[0]) nodes.push(n);
+  return nodes;
+}
+
+// UCI scores are relative to the side to move. Negate the child score
+// before comparing. Never convert mate distances into centipawns.
+export function assessment(before, after) {
+  const win = before.mate > 0,
+    loss = before.mate <= 0;
+  if (loss || after.mate <= 0) return null;
+  if (after.mate > 0) return { reason: "Allows forced mate" };
+  if (win) return { reason: "Missed forced mate" };
+  const cp = before.cp + after.cp;
+  if (cp <= 0) return null;
+  return {
+    cp,
+    reason:
+      cp >= 200
+        ? "Blunder"
+        : cp >= 100
+          ? "Mistake"
+          : cp >= 50
+            ? "Inaccuracy"
+            : "Small loss",
+  };
+}
+export function meets(result, threshold) {
+  return !!result && (result.cp === undefined || result.cp >= threshold);
+}
+export function borderline(result) {
+  return (
+    !!result &&
+    (result.cp === undefined ||
+      thresholds.some((t) => Math.abs(result.cp - t) <= 10))
+  );
+}
+
+function createWorker() {
+  const packed = document.getElementById("packed-engine");
+  if (!packed)
+    return new Worker("vendor/stockfish/stockfish-19-lite-single.js");
+  // file: workers cannot reliably fetch a blob created by their parent.
+  // Supply the packaged WebAssembly as a local response inside this worker.
+  const [script, wasm] = JSON.parse(packed.textContent);
+  const bootstrap = `const fetch = async () => new Response(
+    Uint8Array.from(atob(${JSON.stringify(wasm)}), c => c.charCodeAt(0)),
+    {headers:{"Content-Type":"application/wasm"}}
+  );\n`;
+  const url = URL.createObjectURL(
+    new Blob(
+      [bootstrap, Uint8Array.from(atob(script), (c) => c.charCodeAt(0))],
+      { type: "text/javascript" },
+    ),
+  );
+  try {
+    const worker = new Worker(url);
+    worker.revoke = () => URL.revokeObjectURL(url);
+    return worker;
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+// One outstanding command at a time. Discard PVs and best moves; the
+// interface receives only the completed score for the position.
+export function stockfish() {
+  const worker = createWorker();
+  let cancel,
+    closed = false;
+  function request(command, done) {
+    return new Promise((resolve, reject) => {
+      if (closed) return reject(Error("Stopped"));
+      let score;
+      const timer = setTimeout(() => cancel(), 60000);
+      function finish(value) {
+        clearTimeout(timer);
+        cancel = null;
+        worker.onmessage = null;
+        if (value) resolve(value);
+        else reject(Error("Stockfish did not return a score"));
+      }
+      cancel = () => finish(null);
+      worker.onerror = () => finish(null);
+      worker.onmessage = ({ data }) => {
+        const line = String(data);
+        const m = line.match(/\bscore (cp|mate) (-?\d+)/);
+        if (m && !/upperbound|lowerbound/.test(line))
+          score = { [m[1]]: Number(m[2]) };
+        if (line.startsWith(done)) finish(done === "bestmove" ? score : true);
+      };
+      worker.postMessage(command);
+    });
+  }
+  return {
+    async start() {
+      await request("uci", "uciok");
+      await request("isready", "readyok");
+    },
+    async score(fen, depth) {
+      const board = new Chess(fen);
+      if (board.isCheckmate()) return { mate: 0 };
+      if (board.isDraw()) return { cp: 0 };
+      worker.postMessage("position fen " + fen);
+      return request("go depth " + depth, "bestmove");
+    },
+    stop() {
+      closed = true;
+      cancel?.();
+      worker.terminate();
+      worker.revoke?.();
+    },
+  };
+}

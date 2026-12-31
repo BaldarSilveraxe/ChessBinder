@@ -14,6 +14,18 @@ Save important games and drafts to files. Autosave uses browser storage shared b
 
 In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
 
+## Critical move review
+
+Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.
+
+- Default threshold of 0.50 pawns for either player. Choose 0.25, 0.50, 0.75, 1.00, 1.50 or 2.00. The threshold is inclusive.
+- Mainline only by default. All lines includes nested variations. Current variation follows the selected branch from its first alternate move through its continuation. Select a nested alternative to switch to it.
+- Preferences stay in browser storage. Evaluations stay in memory per game node. Changing sensitivity reuses results. Switching off stops the worker and clears the display.
+- Stockfish 19 Lite compares the position before each move with the resulting position from the mover's perspective. Search depth is 12, with a depth 15 recheck within 0.10 pawns of a threshold or for a potential mate transition. Missed or allowed forced mates are flagged separately at any threshold.
+- Estimates can change with deeper search. Each evaluation starts from FEN, so earlier repetitions are unavailable. Reviewing a large game or every variation can take time and battery power.
+
+The hosted site loads a local worker from `vendor/stockfish/`. The portable build embeds both engine files. No games or positions are sent to a remote analysis service.
+
 ## Opening recognition
 
 ChessAnnotator has two independent settings under **Options**, both off by default and saved with your workspace.
@@ -83,6 +95,7 @@ Open `dist/ChessBinder.html` directly in a browser. It embeds both editors, artw
 | src/history.mjs | History and autosave serialization cache |
 | src/storage.mjs and src/recovery.mjs | Autosave conflict protection and backup management |
 | src/export.mjs and src/constants.mjs | Printing, downloads and defaults |
+| src/engine.mjs and src/review.mjs | Local UCI worker, score comparison, scope and review controls |
 | build.mjs | Bundling and offline packaging |
 
 The editors import shared modules directly. Board and move tree views live in src/board.mjs and src/tree-view.mjs. ChessAnnotator calls `parent.appendStudy`. The shell confirms the request, loads ChessMarkdown if necessary and calls its `appendStudyText` function. An unavailable editor produces a warning. The shell retains open frames so switching tools preserves active work.
@@ -108,3 +121,8 @@ Use descriptive commit subjects such as “Keep Markdown status visible on narro
 See [LICENSE.md](LICENSE.md) and [third-party notices](THIRD_PARTY_LICENSES.txt). ChessBinder is a free hobby project. Original code and documentation are MIT licensed, without warranty. User writing stays with its authors. Third-party content has separate terms.
 
 Release 3 uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Clause option. The build extracts their drawing elements for inline rendering. See the source links in the notices above. Keep [the complete artwork notice](assets/cburnett/LICENSE.txt) with redistributed diagrams. For books and PDFs, copy the notice from About into your credits or accompanying materials. Browser printing does not automatically add a credits page.
+
+
+### Stockfish 19 Lite
+
+The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). [Corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) · [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz) · [Network](https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d). Retain the license, notices and access to matching source when redistributing. The two engine files are copied from the bin directory of the stockfish 19.0.2 npm package. The portable edition uses the adapter in src/engine.mjs to load the same WebAssembly without a server.
