@@ -18,9 +18,20 @@ import {
 import { copyText, downloadFile } from "./export.mjs";
 import { thresholds } from "./engine.mjs";
 import { drawBoard } from "./viewer-board.mjs";
+import { positionNag } from "./position-nag.mjs";
 import { startReview } from "./viewer-engine.mjs";
 
 const $ = (id) => document.getElementById(id);
+const offline = location.protocol === "file:" || location.protocol === "about:";
+if (offline || self !== top) $("home").removeAttribute("href");
+if (self !== top) {
+  document.querySelector('a[href="about.html"]').href = "index.html#about";
+  if (offline)
+    document.querySelector('a[href="index.html#about"]').onclick = (e) => {
+      e.preventDefault();
+      parent.location.hash = "about";
+    };
+}
 const book = $("book");
 let games, game, current, black, opts, review;
 const trail = [];
@@ -48,6 +59,7 @@ function preferences() {
   opts = Object.fromEntries(controls.map((c) => [c.id, c[prop(c)]]));
   $("features").hidden = !opts.engine;
   $("speed").disabled = !opts.animate;
+  $("floating").disabled = !opts.meter;
   $("threshold").disabled = !opts.diamonds;
   document.documentElement.style.setProperty("--size", opts.size / 100);
   try {
@@ -223,16 +235,12 @@ function display(value) {
     value.mate !== undefined
       ? (value.mate > 0 ? 12 : -12) * sign
       : (value.cp * sign) / 100;
-  $("numberValue").textContent = opts.number
-    ? value.mate === 0
-      ? "Checkmate"
-      : (pawns > 0 ? "+" : pawns < 0 ? "−" : "") +
-        (value.mate !== undefined
-          ? "M" + Math.abs(value.mate)
-          : Math.abs(pawns).toFixed(2))
-    : "";
-  $("bar").firstElementChild.style.transform =
+  $("fill").style.transform = $("pointer").style.transform =
     "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+  if (opts.meter && opts.floating) {
+    $("evaluation").innerHTML = nagSymbol(positionNag(value, sign));
+    $("evaluation").hidden = false;
+  }
   $("bar").removeAttribute("aria-busy");
   $("status").textContent = "";
 }
@@ -242,12 +250,10 @@ function render() {
   notation();
   $("status").textContent = "";
   $("bar").hidden = true;
-  $("bar").firstElementChild.style.removeProperty("transform");
-  if (
-    opts.engine &&
-    !opts.hide &&
-    (opts.meter || opts.number || opts.diamonds)
-  ) {
+  $("evaluation").hidden = true;
+  $("fill").style.removeProperty("transform");
+  $("pointer").style.removeProperty("transform");
+  if (opts.engine && !opts.hide && (opts.meter || opts.diamonds)) {
     $("bar").hidden = !opts.meter;
     review = startReview(
       game.root,
@@ -293,7 +299,7 @@ function navigate(n, animate = true) {
     esc(player(game, black ? "Black" : "White")) +
     '</strong><b id="caption"></b><span>' +
     turnCaption(n.fen) +
-    '</span><b id="numberValue"></b>';
+    "</span>";
   drawBoard(
     $("board"),
     $("caption"),
@@ -302,7 +308,7 @@ function navigate(n, animate = true) {
     black,
     opts,
   );
-  $("bar").style.transform = black ? "rotate(180deg)" : "";
+  $("bar").classList.toggle("flipped", black);
   if (!$("bar").hidden) $("bar").setAttribute("aria-busy", "true");
   review?.run();
   $("first").disabled = !n.parent;
@@ -435,7 +441,7 @@ $("edit").onclick = () => {
     downloadFile(body, name);
     $("status").textContent = "Open the download in ChessAnnotator.";
   };
-  if (location.protocol === "file:") return fallback();
+  if (offline) return fallback();
   const tab = window.open("index.html#annotator", "_blank");
   if (!tab) return fallback();
   let retries = 100;
@@ -457,6 +463,5 @@ $("edit").onclick = () => {
   }
   transfer();
 };
-if (location.protocol === "file:")
-  $("edit").textContent = "Download for ChessAnnotator";
+if (offline) $("edit").textContent = "Download for ChessAnnotator";
 read(EXAMPLE, true);

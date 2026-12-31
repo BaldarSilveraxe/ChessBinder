@@ -72,13 +72,9 @@ const packedEngine = ["js", "wasm"].map((ext) =>
 const pages = {
   about: inline("about.html"),
   markdown: inline("chessmarkdown.html"),
-  annotator: inline("chessannotator.html").replace(
-    "<body>",
-    () =>
-      '<body><script type="application/json" id="packed-engine">' +
-      JSON.stringify(packedEngine) +
-      "</script>",
-  ),
+  annotator: inline("chessannotator.html"),
+  viewer: inline("chessviewer.html"),
+  engine: packedEngine,
 };
 const data = JSON.stringify(pages).replaceAll("<", "\\u003c");
 const html = inline("index.html")
@@ -100,7 +96,7 @@ if (
   throw Error("Unexpected shell markup");
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/ChessBinder.html", html);
-// Keep the preview independent of the ChessBinder shell.
+// Also ship a self-contained reader.
 writeFileSync(
   "dist/ChessViewer.html",
   inline("chessviewer.html")

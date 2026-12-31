@@ -6,7 +6,7 @@ Study games in ChessAnnotator and turn them into illustrated lessons in ChessMar
 
 Serve the repository root as a static website. No build is required for the checked-in version. To run locally with Python 3, use `python -m http.server 8000 --bind 127.0.0.1` from this folder and visit [ChessBinder](http://127.0.0.1:8000/). On Windows, use `py` if needed.
 
-Bookmark `index.html#markdown` or `index.html#annotator`. Both editor pages also work independently. Use the main page for transfers. See [About](about.html) for publishing credits. Opening the multi-file edition with a file URL does not support the required access between frames.
+Bookmark `index.html#viewer`, `index.html#markdown` or `index.html#annotator`. Both editor pages also work independently. Use the main page for transfers. See [About](about.html) for publishing credits. Opening the multi-file edition with a file URL does not support the required access between frames.
 
 Save important games and drafts to files. Autosave uses browser storage shared by the editors. Drafts may be unavailable when switching between the hosted and offline editions.
 
@@ -127,10 +127,10 @@ Release 3 uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Cla
 
 The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). [Corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) · [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz) · [Network](https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d). Retain the license, notices and access to matching source when redistributing. The two engine files are copied from the bin directory of the stockfish 19.0.2 npm package. The portable edition uses the adapter in src/engine.mjs to load the same WebAssembly without a server.
 
-## ChessViewer preview
+## ChessViewer
 
-Open `chessviewer.html` directly. It is intentionally absent from the site navigation. The build also creates `dist/ChessViewer.html` for offline reading.
+Choose ChessViewer in the navigation or open `chessviewer.html` directly. The build also creates `dist/ChessViewer.html` for offline reading.
 
 Open or paste PGN or ChessPGNMarkdown. Use Left and Right to step through moves, Home to start over and End to reach the end of the current line. Click a move to enter a variation. At its end, press Right once to show the return cue and again to return to the move it replaced. Left dismisses the cue. Click ↩ in the notation to return immediately. Nested variations return one level at a time. Left retraces your steps. Diagram references open independently of the replay board. The hosted viewer can send a copy of the current game to ChessAnnotator through its standard file-open confirmation. The offline viewer downloads that copy instead.
 
-Options are local to the reader. The six board badges show move annotations supplied by the author. Optional Stockfish analysis is off initially. Enable the evaluation bar, numerical score, or neutral review diamonds separately. Diamonds include side lines and use a default loss threshold of half a pawn. Hide annotations also suspends analysis. No game edits or engine scores are saved by the reader.
+Options are local to the reader. The six board badges show move annotations supplied by the author. Optional Stockfish analysis is off initially. Enable the evaluation bar and review diamonds independently. The optional floating symbol uses completed scores from White’s perspective. Equal covers 0–35 centipawns, slight advantage 36–100, clear advantage 101–299, and decisive advantage 300 or more or forced mate. Diamonds include side lines and use a default loss threshold of half a pawn. Hide annotations also suspends analysis. No game edits or engine scores are saved by the reader.

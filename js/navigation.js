@@ -1,4 +1,5 @@
 const apps = {
+    viewer: "chessviewer.html",
     about: "about.html",
     markdown: "chessmarkdown.html",
     annotator: "chessannotator.html",
@@ -20,12 +21,26 @@ function route() {
   }
   if (key !== "home" && !frames[key]) {
     const frame = (frames[key] = document.createElement("iframe"));
+    if (key === "viewer") frame.allowFullscreen = true;
     frame.title = document.title;
     frame.addEventListener("load", () => {
       frame.dataset.loaded = "true";
     });
-    if (window.portablePages) frame.srcdoc = window.portablePages[key];
-    else frame.src = apps[key];
+    if (window.portablePages) {
+      const pages = window.portablePages;
+      // Keep only one copy of Stockfish in the offline download.
+      frame.srcdoc =
+        key === "viewer" || key === "annotator"
+          ? pages[key].replace(
+              "<body>",
+              () =>
+                '<body><script type="application/json" id="packed-engine">' +
+                JSON.stringify(pages.engine) +
+                "<" +
+                "/script>",
+            )
+          : pages[key];
+    } else frame.src = apps[key];
     document.body.append(frame);
   }
   for (const name in frames) frames[name].hidden = name !== key;

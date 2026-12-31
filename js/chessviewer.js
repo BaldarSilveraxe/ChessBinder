@@ -52,12 +52,12 @@
   }
   function lineToTree(...nodes2) {
     const [root, ...rest] = nodes2;
-    let parent = root;
+    let parent2 = root;
     for (const child of rest) {
       if (child !== null) {
-        parent.variations = [child, ...child.variations];
+        parent2.variations = [child, ...child.variations];
         child.variations = [];
-        parent = child;
+        parent2 = child;
       }
     }
     return root;
@@ -80,23 +80,23 @@
       result: (game2.marker && game2.marker.result) ?? void 0
     };
   }
-  function peg$subclass(child, parent) {
+  function peg$subclass(child, parent2) {
     function C() {
       this.constructor = child;
     }
-    C.prototype = parent.prototype;
+    C.prototype = parent2.prototype;
     child.prototype = new C();
   }
   function peg$SyntaxError(message, expected, found, location2) {
-    var self = Error.call(this, message);
+    var self2 = Error.call(this, message);
     if (Object.setPrototypeOf) {
-      Object.setPrototypeOf(self, peg$SyntaxError.prototype);
+      Object.setPrototypeOf(self2, peg$SyntaxError.prototype);
     }
-    self.expected = expected;
-    self.found = found;
-    self.location = location2;
-    self.name = "SyntaxError";
-    return self;
+    self2.expected = expected;
+    self2.found = found;
+    self2.location = location2;
+    self2.name = "SyntaxError";
+    return self2;
   }
   peg$subclass(peg$SyntaxError, Error);
   function peg$padEnd(str, targetLength, padString) {
@@ -3517,11 +3517,11 @@
 
   // src/game-tree.mjs
   var nextId = 0;
-  function node2(fen, parent = null, move = null) {
+  function node2(fen, parent2 = null, move = null) {
     return {
       id: nextId++,
       fen,
-      parent,
+      parent: parent2,
       move,
       children: [],
       before: "",
@@ -8254,16 +8254,16 @@
     if (last < text.length) parts.push(text.slice(last));
     return parts;
   }
-  function figurineIsBold(parent) {
-    if (!parent || parent.closest(".move-variation,.move-comment,.move-opening"))
+  function figurineIsBold(parent2) {
+    if (!parent2 || parent2.closest(".move-variation,.move-comment,.move-opening"))
       return false;
     return Boolean(
-      parent.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
+      parent2.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
     );
   }
-  function figurineIsItalic(parent) {
-    if (!parent) return false;
-    const context = parent.closest(
+  function figurineIsItalic(parent2) {
+    if (!parent2) return false;
+    const context = parent2.closest(
       ".move-comment,.move-opening,.move-variation,.move-mainline,em,i"
     );
     return Boolean(
@@ -8308,9 +8308,9 @@
     let node3;
     const excluded = "code,pre,svg,script,style,textarea,.diagram-error,.diagram-toolbar" + extraSelectors;
     while (node3 = walker.nextNode()) {
-      const parent = node3.parentElement;
-      if (parent && parent.closest(excluded)) continue;
-      const link = parent?.closest("a");
+      const parent2 = node3.parentElement;
+      if (parent2 && parent2.closest(excluded)) continue;
+      const link = parent2?.closest("a");
       if (link && link.textContent.trim() === link.getAttribute("href")) continue;
       if (node3.nodeValue.trim()) nodes2.push(node3);
     }
@@ -8746,6 +8746,17 @@
     }
   }
 
+  // src/position-nag.mjs
+  function positionNag(score, side) {
+    if (score.mate !== void 0)
+      return (score.mate > 0 ? side : -side) > 0 ? 18 : 19;
+    const cp = score.cp * side;
+    const magnitude = Math.abs(cp);
+    if (magnitude <= 35) return 10;
+    const white = magnitude <= 100 ? 14 : magnitude < 300 ? 16 : 18;
+    return white + (cp < 0 ? 1 : 0);
+  }
+
   // src/viewer-engine.mjs
   function startReview(root, current2, options, display2, mark, fail) {
     let worker, closed = false, running = false;
@@ -8765,7 +8776,7 @@
           await worker.start();
         }
         while (!closed) {
-          if (options.meter || options.number) {
+          if (options.meter) {
             const node4 = current2();
             const value = await score(node4);
             if (closed) return;
@@ -8797,6 +8808,16 @@
 
   // src/viewer.mjs
   var $ = (id) => document.getElementById(id);
+  var offline = location.protocol === "file:" || location.protocol === "about:";
+  if (offline || self !== top) $("home").removeAttribute("href");
+  if (self !== top) {
+    document.querySelector('a[href="about.html"]').href = "index.html#about";
+    if (offline)
+      document.querySelector('a[href="index.html#about"]').onclick = (e) => {
+        e.preventDefault();
+        parent.location.hash = "about";
+      };
+  }
   var book = $("book");
   var games;
   var game;
@@ -8827,6 +8848,7 @@
     opts = Object.fromEntries(controls.map((c) => [c.id, c[prop(c)]]));
     $("features").hidden = !opts.engine;
     $("speed").disabled = !opts.animate;
+    $("floating").disabled = !opts.meter;
     $("threshold").disabled = !opts.diamonds;
     document.documentElement.style.setProperty("--size", opts.size / 100);
     try {
@@ -8962,8 +8984,11 @@
   function display(value) {
     const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
     const pawns = value.mate !== void 0 ? (value.mate > 0 ? 12 : -12) * sign : value.cp * sign / 100;
-    $("numberValue").textContent = opts.number ? value.mate === 0 ? "Checkmate" : (pawns > 0 ? "+" : pawns < 0 ? "\u2212" : "") + (value.mate !== void 0 ? "M" + Math.abs(value.mate) : Math.abs(pawns).toFixed(2)) : "";
-    $("bar").firstElementChild.style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+    $("fill").style.transform = $("pointer").style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+    if (opts.meter && opts.floating) {
+      $("evaluation").innerHTML = nagSymbol(positionNag(value, sign));
+      $("evaluation").hidden = false;
+    }
     $("bar").removeAttribute("aria-busy");
     $("status").textContent = "";
   }
@@ -8973,8 +8998,10 @@
     notation();
     $("status").textContent = "";
     $("bar").hidden = true;
-    $("bar").firstElementChild.style.removeProperty("transform");
-    if (opts.engine && !opts.hide && (opts.meter || opts.number || opts.diamonds)) {
+    $("evaluation").hidden = true;
+    $("fill").style.removeProperty("transform");
+    $("pointer").style.removeProperty("transform");
+    if (opts.engine && !opts.hide && (opts.meter || opts.diamonds)) {
       $("bar").hidden = !opts.meter;
       review = startReview(
         game.root,
@@ -9014,7 +9041,7 @@
     } else book.scrollTop = 0;
     $("opening").textContent = opts.hide ? "" : opening(n);
     $("top").textContent = player(game, black ? "White" : "Black");
-    $("bottom").innerHTML = '<strong class="near">' + esc(player(game, black ? "Black" : "White")) + '</strong><b id="caption"></b><span>' + turnCaption(n.fen) + '</span><b id="numberValue"></b>';
+    $("bottom").innerHTML = '<strong class="near">' + esc(player(game, black ? "Black" : "White")) + '</strong><b id="caption"></b><span>' + turnCaption(n.fen) + "</span>";
     drawBoard(
       $("board"),
       $("caption"),
@@ -9023,7 +9050,7 @@
       black,
       opts
     );
-    $("bar").style.transform = black ? "rotate(180deg)" : "";
+    $("bar").classList.toggle("flipped", black);
     if (!$("bar").hidden) $("bar").setAttribute("aria-busy", "true");
     review?.run();
     $("first").disabled = !n.parent;
@@ -9131,7 +9158,7 @@
       downloadFile(body, name);
       $("status").textContent = "Open the download in ChessAnnotator.";
     };
-    if (location.protocol === "file:") return fallback();
+    if (offline) return fallback();
     const tab = window.open("index.html#annotator", "_blank");
     if (!tab) return fallback();
     let retries = 100;
@@ -9153,7 +9180,6 @@
     }
     transfer();
   };
-  if (location.protocol === "file:")
-    $("edit").textContent = "Download for ChessAnnotator";
+  if (offline) $("edit").textContent = "Download for ChessAnnotator";
   read(EXAMPLE, true);
 })();

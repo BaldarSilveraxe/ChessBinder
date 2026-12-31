@@ -132,11 +132,21 @@ export async function testViewer(browser, origin) {
     await paste("1. f3 e5 2. g4 Qh4# *");
     await click("#last");
     await click("#options");
-    for (const id of ["engine", "meter", "number", "diamonds"])
-      await p.check("#" + id);
+    for (const id of ["engine", "meter", "diamonds"]) await p.check("#" + id);
     await click("#settings .close");
     await p.waitForSelector(".diamond:visible", { timeout: 60000 });
-    assert.equal(await p.innerText("#numberValue"), "Checkmate");
+    assert.equal(await p.locator("#number,#numberValue").count(), 0);
+    const symbol = p.locator("#evaluation .nag");
+    assert.match(await symbol.getAttribute("aria-label"), /Black.*decisive/);
+    await click("#flip");
+    assert.match(await symbol.getAttribute("aria-label"), /Black.*decisive/);
+    await click("#options");
+    await p.uncheck("#floating");
+    await click("#settings .close");
+    await p.locator("#evaluation").waitFor({ state: "hidden" });
+    await p.waitForSelector("#bar:not([aria-busy])");
+    assert(await p.isVisible("#bar"));
+    assert(await p.isHidden("#evaluation"));
     const fill = p.locator("#bar div");
     const old = await fill.evaluate((el) => el.style.transform);
     await click("#first");

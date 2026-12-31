@@ -29,7 +29,7 @@ export function startReview(root, current, options, display, mark, fail) {
         await worker.start();
       }
       while (!closed) {
-        if (options.meter || options.number) {
+        if (options.meter) {
           const node = current();
           const value = await score(node);
           if (closed) return;

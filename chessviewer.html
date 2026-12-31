@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
     <title>ChessViewer · ChessBinder</title>
     <link rel="stylesheet" href="css/viewer.css" />
   </head>
   <body>
     <header>
-      <strong>♞ ChessViewer</strong><button id="open">Open file</button
+      <strong><a id="home" href="index.html#viewer">♞ ChessViewer</a></strong
+      ><button id="open">Open file</button
       ><input hidden id="file" type="file" accept=".pgn,.md,.txt" /><button
         id="paste"
       >
@@ -21,7 +21,10 @@
       <section id="stage" aria-label="Replay">
         <div id="top"></div>
         <div id="frame">
-          <div id="bar" hidden><div></div></div>
+          <div id="bar" hidden>
+            <span id="track"><div id="fill"></div></span>
+            <span id="pointer"><span id="evaluation" hidden></span></span>
+          </div>
           <div id="board"></div>
           <div id="ending" role="status" hidden>
             <b>↩ End of variation</b>
@@ -135,7 +138,8 @@
         <div id="features">
           <label><input id="meter" type="checkbox" /> Evaluation bar</label>
           <label
-            ><input id="number" type="checkbox" /> Numerical evaluation</label
+            ><input id="floating" type="checkbox" checked /> Floating evaluation
+            symbol</label
           >
           <label
             ><input id="diamonds" type="checkbox" /> Review diamonds ◇ including
