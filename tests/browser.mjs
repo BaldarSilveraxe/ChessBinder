@@ -1,3 +1,4 @@
+import {testViewer} from "./viewer.mjs";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { createServer } from "node:http";
@@ -620,6 +621,7 @@ try {
     console.log(url, "production integration checks passed");
     await page.close();
   }
+  await testViewer(browser,origin);
 } finally {
   await browser.close();
   server.close();

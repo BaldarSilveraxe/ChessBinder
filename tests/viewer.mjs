@@ -1,0 +1,105 @@
+import { projectData, projectMarkdown } from "../src/project.mjs";
+import { parsePGN } from "../src/pgn-parser.mjs";
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+export async function testViewer(browser, origin) {
+  for (const url of [
+    origin + "chessviewer.html",
+    pathToFileURL("dist/ChessViewer.html").href,
+  ]) {
+    const p = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const errors = [],
+      requests = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("request", (r) => requests.push(r.url()));
+    p.setDefaultTimeout(10000);
+    await p.goto(url);
+    const click = (s) => p.locator(s).first().click();
+    const paste = async (text) => {
+      await click("#paste");
+      await p.fill("#source", text);
+      await click("#load");
+      assert.equal(await p.innerText("#error"), "");
+    };
+    await p.keyboard.press("ArrowRight");
+    assert.equal(await p.innerText("#caption"), "1. d4");
+    await click("#book > .move:nth-of-type(3)");
+    await p.waitForSelector(".badge");
+    await click("details .ref");
+    assert.match(await p.innerText("#reference"), /Diagram V1/);
+    await p.keyboard.press("Escape");
+    assert.equal(await p.innerText("#caption"), "2. Bf4");
+    await click("details details .move");
+    await click("#back");
+    assert.equal(await p.innerText("#caption"), "1... Nf6");
+    await click("#flip");
+    await click("#prev");
+    await click("#next");
+    assert(!requests.some((s) => s.includes("stockfish")));
+    const game = parsePGN("1. e4 (1. d4) e5 *");
+    const selected = game.root.children[1];
+    selected.marker = { caption: "Central control", arrows: "d4e5" };
+    await paste(
+      projectMarkdown(projectData({ ...game, selected, orientation: "white" })),
+    );
+    assert.equal(await p.innerText("#caption"), "1. d4");
+    await click(".ref");
+    assert.equal(await p.innerText("figcaption"), "Central control");
+    await p.keyboard.press("Escape");
+    if (url.startsWith("http")) {
+      const dialog = new Promise((resolve) =>
+        p.context().once("dialog", async (d) => {
+          resolve(d.message());
+          await d.accept();
+        }),
+      );
+      const opened = p.waitForEvent("popup");
+      await click("#edit");
+      const editor = await opened;
+      const frame = editor.frameLocator("iframe");
+      await frame
+        .locator("#status")
+        .filter({ hasText: "Opened viewer" })
+        .waitFor({ timeout: 12000 });
+      assert.match(await dialog, /Replace/);
+      await editor.close();
+    }
+    await p.setViewportSize({ width: 375, height: 812 });
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await paste('[White "A"]\n\n1. e4 *\n\n[White "B"]\n\n1. d4 *');
+    await p.selectOption("#games", { index: 1 });
+    await click("#last");
+    assert.equal(await p.innerText("#caption"), "1. d4");
+    await paste("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O *");
+    await click("#last");
+    await click("#prev");
+    assert.equal(
+      await p.evaluate(() => {
+        document.querySelector("#next").click();
+        return document.querySelector("#board").getAnimations({ subtree: true })
+          .length;
+      }),
+      2,
+    );
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await paste("1. f3 e5 2. g4 Qh4# *");
+    await click("#last");
+    await click("#options");
+    for (const id of ["engine", "meter", "number", "diamonds"])
+      await p.check("#" + id);
+    await click("#settings .close");
+    await p.waitForSelector(".diamond:visible", { timeout: 60000 });
+    assert.equal(await p.innerText("#numberValue"), "Checkmate");
+    await click("#options");
+    await p.check("#hide");
+    await click("#settings .close");
+    assert.equal(await p.locator(".diamond:visible,#bar:visible").count(), 0);
+    assert.deepEqual(errors, []);
+    await p.close();
+    console.log(url, "viewer checks passed");
+  }
+}

@@ -30,6 +30,7 @@ writeFileSync(
 await build({
   entryPoints: {
     chessannotator: "src/ui.mjs",
+    chessviewer: "src/viewer.mjs",
     chessmarkdown: "src/markdown/editor.mjs",
   },
   bundle: true,
@@ -99,3 +100,22 @@ if (
   throw Error("Unexpected shell markup");
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/ChessBinder.html", html);
+// Keep the preview independent of the ChessBinder shell.
+writeFileSync(
+  "dist/ChessViewer.html",
+  inline("chessviewer.html")
+    .replace(
+      "<body>",
+      () =>
+        '<body><script type="application/json" id="packed-engine">' +
+        JSON.stringify(packedEngine) +
+        "</script>",
+    )
+    .replace(
+      'href="about.html"',
+      () =>
+        'href="data:text/plain;base64,' +
+        readFileSync("THIRD_PARTY_LICENSES.txt").toString("base64") +
+        '" download="THIRD_PARTY_LICENSES.txt"',
+    ),
+);
