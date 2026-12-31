@@ -3578,17 +3578,6 @@
     });
     return a;
   }
-  function mainline(n) {
-    while (n.parent) {
-      if (n !== n.parent.children[0]) return false;
-      n = n.parent;
-    }
-    return true;
-  }
-  function lastFrom(n) {
-    while (n.children.length) n = n.children[0];
-    return n;
-  }
 
   // src/pgn-parser.mjs
   function combine(a, b) {
@@ -8590,9 +8579,9 @@
       return new Promise((resolve, reject) => {
         if (closed) return reject(Error("Stopped"));
         let score;
-        const timer2 = setTimeout(() => cancel(), 6e4);
+        const timer = setTimeout(() => cancel(), 6e4);
         function finish(value) {
-          clearTimeout(timer2);
+          clearTimeout(timer);
           cancel = null;
           worker.onmessage = null;
           if (value) resolve(value);
@@ -8814,8 +8803,8 @@
   var current;
   var black;
   var opts;
-  var timer;
   var review;
+  var trail = [];
   var nodes = /* @__PURE__ */ new Map();
   var prefKey = "chessViewer.settings.1";
   for (const cp of thresholds)
@@ -8852,7 +8841,6 @@
     render();
   };
   $("options").onclick = () => {
-    pause();
     $("settings").showModal();
   };
   function player(g, side) {
@@ -8888,8 +8876,8 @@
     selectGame(collection.activeGame);
   }
   function selectGame(index) {
-    pause();
     $("games").selectedIndex = index;
+    trail.length = 0;
     game = games[index];
     current = game.selected || game.root;
     black = game.orientation === "black";
@@ -8900,7 +8888,6 @@
   }
   $("games").onchange = () => selectGame($("games").selectedIndex);
   $("open").onclick = () => {
-    pause();
     $("file").click();
   };
   $("file").onchange = async (e) => {
@@ -8915,7 +8902,6 @@
     }
   };
   $("paste").onclick = () => {
-    pause();
     $("error").textContent = "";
     $("importer").showModal();
     $("source").focus();
@@ -8938,6 +8924,11 @@
       let html = note(n.before);
       if (n.move)
         html += '<button class="move" id="m' + n.id + '" data-node="' + n.id + '">' + esc(moveName(n)) + (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) + '</button><span class="diamond" hidden>\u25C7</span>';
+      if (side && !n.children.length) {
+        const target = resumeAt(n);
+        const label = esc("Return to " + moveName(target));
+        html += '<button class="resume" data-node="' + target.id + '" title="' + label + '" aria-label="' + label + '">\u21A9</button>';
+      }
       html += note(n.after);
       if (!opts.hide && n.marker)
         html += '<button class="ref" data-ref="' + n.id + '">Diagram ' + (side ? "V" + ++variations : ++diagrams) + "</button>";
@@ -8949,7 +8940,7 @@
         html += entry(n, side);
         if (!first || !side)
           for (const alt of n.parent.children.slice(1)) {
-            html += "<details open><summary>Variation \xB7 " + esc(moveName(alt)) + "</summary>" + line(alt, true) + "</details>";
+            html += '<details open><summary aria-label="Toggle variation"><span>' + esc(moveName(alt)) + "</span></summary>" + line(alt, true) + "</details>";
           }
         first = false;
       }
@@ -8961,13 +8952,12 @@
   book.onclick = (e) => {
     const button = e.target.closest("button");
     if (!button) return;
-    pause();
     if (button.dataset.ref) {
       const n = nodes.get(+button.dataset.ref);
       $("reference").textContent = button.textContent + " \xB7 " + moveName(n);
       $("figure").innerHTML = diagram(markerData(n), 0);
       $("picture").showModal();
-    } else navigate(nodes.get(+button.dataset.node));
+    } else visit(nodes.get(+button.dataset.node));
   };
   function display(value) {
     const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
@@ -9033,45 +9023,41 @@
     $("bar").style.transform = black ? "rotate(180deg)" : "";
     $("bar").style.visibility = "hidden";
     review?.run();
-    $("back").hidden = mainline(n);
-    $("first").disabled = $("prev").disabled = !n.parent;
-    $("last").disabled = $("next").disabled = $("play").disabled = !n.children.length;
+    $("first").disabled = !n.parent;
+    $("prev").disabled = !trail.length && !n.parent;
+    $("next").disabled = !forward(n);
+    $("last").disabled = !n.children.length;
   }
-  function pause() {
-    clearTimeout(timer);
-    timer = null;
-    $("play").textContent = "Play";
-  }
-  function play() {
-    if (timer) return pause();
-    if (!current.children.length) return;
-    $("play").textContent = "Pause";
-    function tick() {
-      const next = current.children[0];
-      navigate(next);
-      if (!next.children.length || !opts.hide && opts.pause && (next.before || next.after))
-        return pause();
-      timer = setTimeout(tick, opts.delay * 1e3);
+  function resumeAt(n) {
+    while (n.parent) {
+      const preferred = n.parent.children[0];
+      if (preferred !== n) return preferred;
+      n = n.parent;
     }
-    timer = setTimeout(tick, opts.delay * 1e3);
+    return null;
   }
-  $("play").onclick = play;
-  for (const [id, target] of Object.entries({
-    first: () => game.root,
-    prev: () => current.parent,
-    next: () => current.children[0],
-    last: () => lastFrom(current),
-    back: () => {
-      let n = current;
-      while (!mainline(n)) n = n.parent;
-      return n;
+  function forward(n) {
+    return n.children[0] || resumeAt(n);
+  }
+  function visit(target) {
+    if (!target || target === current) return;
+    trail.push(current);
+    navigate(target);
+  }
+  $("first").onclick = () => {
+    trail.length = 0;
+    navigate(game.root, false);
+  };
+  $("prev").onclick = () => navigate(trail.pop() || current.parent);
+  $("next").onclick = () => visit(forward(current));
+  $("last").onclick = () => {
+    let end = current;
+    while (end.children.length) {
+      trail.push(end);
+      end = end.children[0];
     }
-  })) {
-    $(id).onclick = () => {
-      pause();
-      navigate(target(), id === "prev" || id === "next");
-    };
-  }
+    navigate(end, false);
+  };
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]") || e.target.closest("select,input,textarea"))
       return;
@@ -9079,11 +9065,9 @@
       ArrowLeft: "prev",
       ArrowRight: "next",
       Home: "first",
-      End: "last",
-      " ": "play"
+      End: "last"
     }[e.key];
-    if (!action || e.key === " " && e.target.closest("button,summary") && e.target.matches(":focus-visible") && e.target.id !== "play")
-      return;
+    if (!action) return;
     e.preventDefault();
     $(action).click();
   });
@@ -9092,7 +9076,6 @@
     navigate(current, false);
   };
   $("fen").onclick = async () => {
-    pause();
     try {
       await copyText(current.fen);
       $("fen").textContent = "Copied";
@@ -9104,7 +9087,6 @@
   $("full").hidden = !document.fullscreenEnabled;
   $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   $("edit").onclick = () => {
-    pause();
     const body = projectMarkdown(
       projectData({
         ...game,

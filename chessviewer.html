@@ -40,7 +40,6 @@
           >
             ‹
           </button>
-          <button id="play" title="Play or pause (Space)">Play</button>
           <button id="next" title="Next move (Right)" aria-label="Next move">
             ›
           </button>
@@ -49,8 +48,8 @@
           </button>
         </div>
         <div class="row">
-          <button id="flip">Flip board</button><button id="fen">Copy FEN</button
-          ><button id="back" hidden>Return to mainline</button>
+          <button id="flip">Flip board</button
+          ><button id="fen">Copy FEN</button>
         </div>
       </section>
       <article>
@@ -110,7 +109,7 @@
         /></label>
       </fieldset>
       <fieldset>
-        <legend>Playback</legend>
+        <legend>Move animation</legend>
         <label
           ><input id="animate" type="checkbox" checked /> Animate moves</label
         >
@@ -122,18 +121,6 @@
             <option value="500">Slow</option>
             <option value="750">Study</option>
           </select></label
-        >
-        <label
-          >Autoplay
-          <select id="delay">
-            <option value="1">1 second</option>
-            <option value="2" selected>2 seconds</option>
-            <option value="4">4 seconds</option>
-            <option value="8">8 seconds</option>
-          </select></label
-        >
-        <label
-          ><input id="pause" type="checkbox" checked /> Pause at comments</label
         >
       </fieldset>
       <fieldset>

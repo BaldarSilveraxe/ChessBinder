@@ -76,7 +76,7 @@ header button {
   border-color: #ffffff40;
 }
 #open,
-#play,
+#next,
 #load,
 .close,
 button.move[aria-current] {
@@ -95,10 +95,9 @@ main {
   margin: auto;
   padding: 24px 3vw;
   display: grid;
-  grid-template-columns: minmax(
-      320px,
-      calc(min(49vw, 100dvh - 280px) * var(--size))
-    ) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(320px, calc(min(49vw, 100dvh - 280px) * var(--size)))
+    minmax(0, 1fr);
   gap: 3vw;
   max-width: 1460px;
 }
@@ -165,10 +164,6 @@ figure > svg {
     serif;
   height: 44px;
   line-height: 20px;
-}
-#controls #play {
-  flex: 2;
-  font: 600 15px system-ui;
 }
 #stage .row {
   justify-content: center;
@@ -420,4 +415,21 @@ figcaption {
     width: auto;
     max-width: 32%;
   }
+}
+
+details[open] > summary {
+  float: left;
+  padding: 4px 5px;
+  min-width: 24px;
+}
+details[open] > summary span {
+  display: none;
+}
+.resume {
+  color: var(--teal);
+  font: bold 18px system-ui;
+  background: transparent;
+  border: 0;
+  padding: 2px 7px;
+  vertical-align: middle;
 }

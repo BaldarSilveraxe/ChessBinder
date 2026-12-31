@@ -30,8 +30,35 @@ export async function testViewer(browser, origin) {
     await p.keyboard.press("Escape");
     assert.equal(await p.innerText("#caption"), "2. Bf4");
     await click("details details .move");
-    await click("#back");
-    assert.equal(await p.innerText("#caption"), "1... Nf6");
+    const at = async (name) =>
+      assert.equal(await p.innerText("#caption"), name);
+    await click("#next");
+    await at("2... d5");
+    await click("#next");
+    await at("3. Bf4");
+    await click("#next");
+    await at("2. Bf4");
+    await click("#prev");
+    await at("3. Bf4");
+    assert.equal(await p.locator("#controls button").count(), 4);
+    assert.equal(await p.locator("#play,#delay,#pause,#back").count(), 0);
+    await paste("1. e4 e5 (1... d6) 2. Nf3 *");
+    assert.equal((await p.innerText("#book")).split("1... d6").length, 2);
+    await click("summary");
+    assert.equal(await p.locator("details .move").isVisible(), false);
+    await click("summary");
+    await click("details .move");
+    await at("1... d6");
+    await p.keyboard.press("ArrowRight");
+    await at("1... e5");
+    await click("#next");
+    await at("2. Nf3");
+    assert(await p.isDisabled("#next"));
+    await p.keyboard.press("ArrowLeft");
+    await click("#prev");
+    await at("1... d6");
+    await click(".resume");
+    await at("1... e5");
     await click("#flip");
     await click("#prev");
     await click("#next");
@@ -77,6 +104,7 @@ export async function testViewer(browser, origin) {
     await paste("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O *");
     await click("#last");
     await click("#prev");
+    await at("3... Bc5");
     assert.equal(
       await p.evaluate(() => {
         document.querySelector("#next").click();
