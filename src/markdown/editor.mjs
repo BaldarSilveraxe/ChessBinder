@@ -1,3 +1,4 @@
+import { assignDiagramNumbers } from "../shared/diagram-links.mjs";
 import { sample } from "./guide.mjs";
 import {
   NAG_MENU_GROUPS,
@@ -638,23 +639,7 @@ function applyInlineAnnotations(root) {
 }
 // 09. Publication layout
 // Adjacent compact headers and diagrams are measured and paginated together.
-function assignDiagramNumbers(root, enabled) {
-  let number = 0;
-  Array.from(root.querySelectorAll("figure.diagram")).forEach(
-    (figure, index) => {
-      figure.dataset.index = String(index);
-      if (!enabled || figure.dataset.numbered === "false") return;
-      const existing = figure.querySelector("figcaption");
-      const caption = existing || document.createElement("figcaption");
-      const label = document.createElement("span");
-      label.className = "diagram-number";
-      label.textContent = "Diagram " + ++number;
-      if (caption.textContent.trim()) label.textContent += " — ";
-      caption.prepend(label);
-      if (!existing) figure.querySelector(".diagram-toolbar").before(caption);
-    },
-  );
-}
+
 function groupCompactGameDiagrams(root) {
   for (const header of Array.from(root.children)) {
     if (!header.classList.contains("game-compact")) continue;

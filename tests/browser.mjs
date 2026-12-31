@@ -338,6 +338,26 @@ try {
     for (const tok of ["Player A", "$1", "Plan", "[%clk", "c5", "Bf4"])
       assert(exported.includes(tok));
     assert.equal(await load(exported), exported);
+    await a.locator("#tree .variant .move").first().click();
+    await a.locator("#diagram-button").click();
+    await a.locator("#diagram-caption").fill("Custom side line");
+    await action("apply-diagram");
+    await action("preview");
+    async function followReference(frame) {
+      const link = frame.locator("#preview .variation-reference").first();
+      assert.equal(await link.textContent(), "See Diagram V1.");
+      await link.click();
+      const target = frame
+        .locator('#preview figure[data-variation="V1"]')
+        .first();
+      assert(await focused(target));
+      assert.equal(await target.locator(".diagram-number").count(), 1);
+      assert.equal(
+        await target.locator("figcaption").textContent(),
+        "Diagram V1 — 1. e4 — Custom side line",
+      );
+    }
+    await followReference(a);
     await action("send-game");
     const m = page.frameLocator('iframe[title="ChessMarkdown — ChessBinder"]');
     await m.locator("#source").waitFor();
@@ -350,6 +370,7 @@ try {
       document.querySelector("#source").value.includes("Player A"),
     );
     const source = m.locator("#source");
+    await followReference(m);
     const first = await source.inputValue();
     assert(
       first.startsWith("---\nfigurine:") &&

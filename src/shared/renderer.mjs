@@ -55,6 +55,7 @@ const DIAGRAM_KEYS = new Set([
   "arrows",
   "highlight",
   "caption",
+  "variation",
   "circles",
   "circle",
   ...DIAGRAM_DEFAULT_KEYS,
@@ -288,6 +289,9 @@ function diagram(data, index) {
     cfg.coordinates,
     "coordinates",
   );
+  if (data.variation !== undefined && !/^V[1-9]\d*$/.test(data.variation))
+    throw Error("variation must be a diagram label such as V1.");
+  const variation = data.variation ? ` data-variation="${data.variation}"` : "";
   const numbered = diagramToggle(data.number, cfg.numbered, "number");
   const arrowColor = diagramColor(data["arrow-color"], cfg.arrow, "arrow");
   const highlightColor = diagramColor(
@@ -354,7 +358,7 @@ function diagram(data, index) {
   const caption = data.caption
     ? `<figcaption>${esc(data.caption)}</figcaption>`
     : "";
-  return `<figure class="diagram" style="width:${limit}px" data-index="${index}" data-numbered="${numbered}">${svg}${caption}<div class="diagram-toolbar"><button type="button" class="export-svg" aria-label="Save this chess diagram as SVG">Save SVG</button></div></figure>`;
+  return `<figure class="diagram" style="width:${limit}px" data-index="${index}" data-numbered="${numbered}"${variation}>${svg}${caption}<div class="diagram-toolbar"><button type="button" class="export-svg" aria-label="Save this chess diagram as SVG">Save SVG</button></div></figure>`;
 }
 function diagramFence(tokens, idx, warnings, defaults = {}) {
   try {
