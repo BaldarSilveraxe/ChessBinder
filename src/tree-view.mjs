@@ -14,11 +14,17 @@ export function markerButton(n) {
     '">▣ FEN</button>'
   );
 }
+// Keep long comments inline so they wrap alongside the move text.
+export function commentLink(node, timing) {
+  const text = esc(node[timing]);
+  const label = esc("Edit comment " + timing + " " + moveName(node));
+  return `<span class="comment" role="button" tabindex="0" data-comment-node="${node.id}" data-timing="${timing}" title="${label}" aria-label="${label}: ${text}">${text}</span>`;
+}
 export function treeLine(n, selected, siblings = true, note) {
   let b = "";
   while (n) {
     b += '<span class="num">' + movePrefix(n) + "</span> ";
-    if (n.before) b += '<span class="comment">' + esc(n.before) + " </span>";
+    if (n.before) b += commentLink(n, "before") + " ";
     b +=
       '<button class="move' +
       (n === selected ? " selected" : "") +
@@ -31,7 +37,7 @@ export function treeLine(n, selected, siblings = true, note) {
     if (n.marker) b += markerButton(n);
     const label = note?.(n);
     if (label) b += ' <span class="comment opening">' + esc(label) + "</span>";
-    if (n.after) b += ' <span class="comment">' + esc(n.after) + "</span>";
+    if (n.after) b += " " + commentLink(n, "after");
     b += " ";
     if (siblings)
       for (const v of n.parent.children.slice(1))

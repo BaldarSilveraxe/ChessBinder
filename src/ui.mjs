@@ -1,5 +1,5 @@
 import { openingNote } from "./openings.mjs";
-import { treeLine, markerButton } from "./tree-view.mjs";
+import { treeLine, markerButton, commentLink } from "./tree-view.mjs";
 import { boardMarkup } from "./board.mjs";
 import { quick, fill } from "./shared/annotations.mjs";
 if (window === window.top)
@@ -546,9 +546,7 @@ function renderTree() {
     root.id +
     '">Start</button>' +
     (root.marker ? markerButton(root) : "") +
-    (root.after
-      ? ' <span class="comment">' + esc(root.after) + "</span>"
-      : "") +
+    (root.after ? " " + commentLink(root, "after") : "") +
     "<div>" +
     (root.children.length
       ? treeLine(root.children[0], selected, true, note)
@@ -569,11 +567,21 @@ function renderTree() {
     if (a.top < b.top || a.bottom > b.bottom) t.scrollTop += a.top - b.top - 12;
   }
 }
+function updateCommentIndicator(timing) {
+  const tab = $(timing + "-comment-tab");
+  const populated = Boolean(selected[timing].trim());
+  tab.classList.toggle("has-comment", populated);
+  tab.setAttribute(
+    "aria-label",
+    tab.textContent.trim() + (populated ? ", contains text" : ""),
+  );
+}
 function setCommentTab(mode) {
   const hasMove = Boolean(selected.parent);
   commentMode = mode === "before" && hasMove ? "before" : "after";
   $("before-comment-tab").disabled = !hasMove;
   for (const k of ["before", "after"]) {
+    updateCommentIndicator(k);
     const active = commentMode === k;
     const tab = $(k + "-comment-tab");
     tab.setAttribute("aria-selected", String(active));
@@ -1162,8 +1170,14 @@ function guarded(fn) {
     if (document.querySelector("dialog[open]")) alert(e.message);
   }
 }
+$("tree").addEventListener("keydown", (event) => {
+  const link = event.target.closest("[data-comment-node]");
+  if (!link || !["Enter", " "].includes(event.key)) return;
+  event.preventDefault();
+  link.click();
+});
 document.addEventListener("click", (e) => {
-  let b = e.target.closest("button");
+  let b = e.target.closest("button, [data-comment-node]");
   if (!b) return;
   let a = b.dataset.action;
   if (a) {
@@ -1185,14 +1199,20 @@ document.addEventListener("click", (e) => {
           .querySelector('[data-action="add-nag"]')
           .focus({ preventScroll: true });
     });
-  if (b.dataset.markerNode || b.dataset.node) {
+  if (b.dataset.markerNode || b.dataset.node || b.dataset.commentNode) {
     let n = null;
-    const id = Number(b.dataset.markerNode || b.dataset.node);
+    const id = Number(
+      b.dataset.markerNode || b.dataset.node || b.dataset.commentNode,
+    );
     walk(root, (x) => {
       if (x.id === id) n = x;
     });
     if (n) {
       choose(n);
+      if (b.dataset.commentNode) {
+        setCommentTab(b.dataset.timing);
+        $(commentMode).focus();
+      }
       if (b.dataset.markerNode && n.marker) guarded(openDiagram);
     }
   }
@@ -1244,6 +1264,7 @@ for (const k of ["before", "after"]) {
         session = selected;
       }
       selected[k] = value;
+      updateCommentIndicator(k);
       previewValid = false;
       queueCommentRender();
       queueAutosave();
