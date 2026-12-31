@@ -6,7 +6,7 @@ import {
   projectMarkdown,
   projectData,
 } from "./project.mjs";
-import { mainline, lastFrom, moveName, turnCaption } from "./game-tree.mjs";
+import { moveName, turnCaption } from "./game-tree.mjs";
 import { markerData } from "./markers.mjs";
 import { openingNote } from "./openings.mjs";
 import {
@@ -22,7 +22,8 @@ import { startReview } from "./viewer-engine.mjs";
 
 const $ = (id) => document.getElementById(id);
 const book = $("book");
-let games, game, current, black, opts, timer, review;
+let games, game, current, black, opts, review;
+const trail = [];
 const nodes = new Map();
 const prefKey = "chessViewer.settings.1";
 for (const cp of thresholds)
@@ -60,7 +61,6 @@ $("settings").onclose = () => {
   render();
 };
 $("options").onclick = () => {
-  pause();
   $("settings").showModal();
 };
 function player(g, side) {
@@ -102,8 +102,8 @@ function read(text, example = false) {
   selectGame(collection.activeGame);
 }
 function selectGame(index) {
-  pause();
   $("games").selectedIndex = index;
+  trail.length = 0;
   game = games[index];
   current = game.selected || game.root;
   black = game.orientation === "black";
@@ -116,7 +116,6 @@ function selectGame(index) {
 }
 $("games").onchange = () => selectGame($("games").selectedIndex);
 $("open").onclick = () => {
-  pause();
   $("file").click();
 };
 $("file").onchange = async (e) => {
@@ -131,7 +130,6 @@ $("file").onchange = async (e) => {
   }
 };
 $("paste").onclick = () => {
-  pause();
   $("error").textContent = "";
   $("importer").showModal();
   $("source").focus();
@@ -164,6 +162,18 @@ function notation() {
         esc(moveName(n)) +
         (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) +
         '</button><span class="diamond" hidden>◇</span>';
+    if (side && !n.children.length) {
+      const target = resumeAt(n);
+      const label = esc("Return to " + moveName(target));
+      html +=
+        '<button class="resume" data-node="' +
+        target.id +
+        '" title="' +
+        label +
+        '" aria-label="' +
+        label +
+        '">↩</button>';
+    }
     html += note(n.after);
     if (!opts.hide && n.marker)
       html +=
@@ -182,9 +192,9 @@ function notation() {
       if (!first || !side)
         for (const alt of n.parent.children.slice(1)) {
           html +=
-            "<details open><summary>Variation · " +
+            '<details open><summary aria-label="Toggle variation"><span>' +
             esc(moveName(alt)) +
-            "</summary>" +
+            "</span></summary>" +
             line(alt, true) +
             "</details>";
         }
@@ -198,13 +208,12 @@ function notation() {
 book.onclick = (e) => {
   const button = e.target.closest("button");
   if (!button) return;
-  pause();
   if (button.dataset.ref) {
     const n = nodes.get(+button.dataset.ref);
     $("reference").textContent = button.textContent + " · " + moveName(n);
     $("figure").innerHTML = diagram(markerData(n), 0);
     $("picture").showModal();
-  } else navigate(nodes.get(+button.dataset.node));
+  } else visit(nodes.get(+button.dataset.node));
 };
 function display(value) {
   const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
@@ -291,51 +300,43 @@ function navigate(n, animate = true) {
   $("bar").style.transform = black ? "rotate(180deg)" : "";
   $("bar").style.visibility = "hidden";
   review?.run();
-  $("back").hidden = mainline(n);
-  $("first").disabled = $("prev").disabled = !n.parent;
-  $("last").disabled =
-    $("next").disabled =
-    $("play").disabled =
-      !n.children.length;
+  $("first").disabled = !n.parent;
+  $("prev").disabled = !trail.length && !n.parent;
+  $("next").disabled = !forward(n);
+  $("last").disabled = !n.children.length;
 }
-function pause() {
-  clearTimeout(timer);
-  timer = null;
-  $("play").textContent = "Play";
-}
-function play() {
-  if (timer) return pause();
-  if (!current.children.length) return;
-  $("play").textContent = "Pause";
-  function tick() {
-    const next = current.children[0];
-    navigate(next);
-    if (
-      !next.children.length ||
-      (!opts.hide && opts.pause && (next.before || next.after))
-    )
-      return pause();
-    timer = setTimeout(tick, opts.delay * 1000);
+// At a branch end, replay the move this variation replaced. Stop at
+// the nearest fork so a nested line returns to its enclosing variation.
+function resumeAt(n) {
+  while (n.parent) {
+    const preferred = n.parent.children[0];
+    if (preferred !== n) return preferred;
+    n = n.parent;
   }
-  timer = setTimeout(tick, opts.delay * 1000);
+  return null;
 }
-$("play").onclick = play;
-for (const [id, target] of Object.entries({
-  first: () => game.root,
-  prev: () => current.parent,
-  next: () => current.children[0],
-  last: () => lastFrom(current),
-  back: () => {
-    let n = current;
-    while (!mainline(n)) n = n.parent;
-    return n;
-  },
-})) {
-  $(id).onclick = () => {
-    pause();
-    navigate(target(), id === "prev" || id === "next");
-  };
+function forward(n) {
+  return n.children[0] || resumeAt(n);
 }
+function visit(target) {
+  if (!target || target === current) return;
+  trail.push(current);
+  navigate(target);
+}
+$("first").onclick = () => {
+  trail.length = 0;
+  navigate(game.root, false);
+};
+$("prev").onclick = () => navigate(trail.pop() || current.parent);
+$("next").onclick = () => visit(forward(current));
+$("last").onclick = () => {
+  let end = current;
+  while (end.children.length) {
+    trail.push(end);
+    end = end.children[0];
+  }
+  navigate(end, false);
+};
 document.addEventListener("keydown", (e) => {
   if (
     e.altKey ||
@@ -350,16 +351,8 @@ document.addEventListener("keydown", (e) => {
     ArrowRight: "next",
     Home: "first",
     End: "last",
-    " ": "play",
   }[e.key];
-  if (
-    !action ||
-    (e.key === " " &&
-      e.target.closest("button,summary") &&
-      e.target.matches(":focus-visible") &&
-      e.target.id !== "play")
-  )
-    return;
+  if (!action) return;
   e.preventDefault();
   $(action).click();
 });
@@ -368,7 +361,6 @@ $("flip").onclick = () => {
   navigate(current, false);
 };
 $("fen").onclick = async () => {
-  pause();
   try {
     await copyText(current.fen);
     $("fen").textContent = "Copied";
@@ -386,7 +378,6 @@ $("full").onclick = () =>
 // Use the editor's normal file-open path, including its replacement prompt.
 // Never write to the editor's storage or put game data in the URL.
 $("edit").onclick = () => {
-  pause();
   const body = projectMarkdown(
     projectData({
       ...game,
