@@ -16,12 +16,12 @@ In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram t
 
 ## Critical move review
 
-Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. Click it to reveal the estimated loss and classification or dismiss it for the current session. The engine never adds NAGs, displays best moves or changes exports.
+Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.
 
 - Default threshold of 0.50 pawns for either player. Choose 0.25, 0.50, 0.75, 1.00, 1.50 or 2.00. The threshold is inclusive.
 - Mainline only by default. All lines includes nested variations. Current variation follows the selected branch from its first alternate move through its continuation. Select a nested alternative to switch to it.
 - Preferences stay in browser storage. Evaluations stay in memory per game node. Changing sensitivity reuses results. Switching off stops the worker and clears the display.
-- Stockfish 19 Lite compares the position before each move with the resulting position from the mover's perspective. Search depth is 12, with a depth 15 recheck within 0.10 pawns of a threshold or for a potential mate transition. The labels are small loss below 0.50, inaccuracy from 0.50, mistake from 1.00 and blunder from 2.00. Missed or allowed forced mates are flagged separately at any threshold.
+- Stockfish 19 Lite compares the position before each move with the resulting position from the mover's perspective. Search depth is 12, with a depth 15 recheck within 0.10 pawns of a threshold or for a potential mate transition. Missed or allowed forced mates are flagged separately at any threshold.
 - Estimates can change with deeper search. Each evaluation starts from FEN, so earlier repetitions are unavailable. Reviewing a large game or every variation can take time and battery power.
 
 The hosted site loads a local worker from `vendor/stockfish/`. The portable build embeds both engine files. No games or positions are sent to a remote analysis service.

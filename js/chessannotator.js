@@ -3685,35 +3685,23 @@
     );
     scope.value = ["main", "all", "variation"].includes(prefs.scope) ? prefs.scope : "main";
     let root2, selected2, job, sequence = [], buttons = /* @__PURE__ */ new Map();
-    const cache2 = /* @__PURE__ */ new WeakMap(), results = /* @__PURE__ */ new WeakMap(), dismissed = /* @__PURE__ */ new WeakSet();
+    const cache2 = /* @__PURE__ */ new WeakMap(), results = /* @__PURE__ */ new WeakMap();
     function draw(n) {
       const button = buttons.get(n.id);
       if (!button) return;
       const result = results.get(n);
-      const show = enabled.checked && !dismissed.has(n) && meets(result, Number(threshold.value));
+      const show = enabled.checked && meets(result, Number(threshold.value));
       const existing = button.nextElementSibling;
       if (existing?.classList.contains("review-diamond")) {
         if (!show) existing.remove();
         return;
       }
       if (!show) return;
-      const diamond = document.createElement("button");
-      diamond.type = "button";
+      const diamond = document.createElement("span");
       diamond.className = "review-diamond";
-      diamond.title = "Position worth reviewing";
-      diamond.setAttribute("aria-label", "Review " + moveName(n));
+      diamond.setAttribute("role", "img");
+      diamond.setAttribute("aria-label", "Position worth reviewing");
       diamond.textContent = "\u25C7";
-      diamond.onclick = () => {
-        $2("review-move").textContent = moveName(n);
-        $2("review-result").textContent = result.reason + (result.cp === void 0 ? "" : " \xB7 " + (result.cp / 100).toFixed(2) + " pawns lost");
-        $2("review-dismiss").onclick = () => {
-          dismissed.add(n);
-          $2("review-detail").close();
-          draw(n);
-          button.focus();
-        };
-        $2("review-detail").showModal();
-      };
       button.after(diamond);
     }
     function stop() {

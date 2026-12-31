@@ -585,15 +585,20 @@ try {
       .locator("#review-progress")
       .filter({ hasText: "Review complete" })
       .waitFor({ timeout: 90000 });
-    const flag = a.locator('button.review-diamond[aria-label="Review 2. g4"]');
+    const flag = a
+      .locator("#tree .move")
+      .filter({ hasText: "g4" })
+      .locator("xpath=following-sibling::*[1][@class='review-diamond']");
     assert.equal(await flag.innerText(), "◇");
-    assert.equal(await a.locator("#output-text").textContent(), original);
+    assert.equal(await flag.getAttribute("title"), null);
+    assert.equal(await flag.evaluate((el) => el.tabIndex), -1);
+    assert.equal(await flag.getAttribute("role"), "img");
+    const selection = await a.locator("#selected-label").textContent();
     await flag.click();
-    assert.equal(
-      await a.locator("#review-result").textContent(),
-      "Allows forced mate",
-    );
-    await a.locator("#review-detail .primary").click();
+    assert.equal(await a.locator("dialog[open]").count(), 0);
+    assert.equal(await a.locator("#selected-label").textContent(), selection);
+    assert.equal(await flag.count(), 1);
+    assert.equal(await a.locator("#output-text").textContent(), original);
     await action("engine");
     await a.locator("#review-threshold").selectOption("200");
     assert.equal(
@@ -605,9 +610,6 @@ try {
     await engineToggle.check();
     assert.equal(await flag.count(), 1);
     await closeSettings();
-    await flag.click();
-    await a.locator("#review-dismiss").click();
-    assert.equal(await flag.count(), 0);
     await action("engine");
     await engineToggle.uncheck();
     await closeSettings();

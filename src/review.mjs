@@ -6,7 +6,6 @@ import {
   stockfish,
   thresholds,
 } from "./engine.mjs";
-import { moveName } from "./game-tree.mjs";
 
 const key = "chessBinder.review.v1";
 export function createReview($) {
@@ -33,43 +32,23 @@ export function createReview($) {
     sequence = [],
     buttons = new Map();
   const cache = new WeakMap(),
-    results = new WeakMap(),
-    dismissed = new WeakSet();
+    results = new WeakMap();
   function draw(n) {
     const button = buttons.get(n.id);
     if (!button) return;
     const result = results.get(n);
-    const show =
-      enabled.checked &&
-      !dismissed.has(n) &&
-      meets(result, Number(threshold.value));
+    const show = enabled.checked && meets(result, Number(threshold.value));
     const existing = button.nextElementSibling;
     if (existing?.classList.contains("review-diamond")) {
       if (!show) existing.remove();
       return;
     }
     if (!show) return;
-    const diamond = document.createElement("button");
-    diamond.type = "button";
+    const diamond = document.createElement("span");
     diamond.className = "review-diamond";
-    diamond.title = "Position worth reviewing";
-    diamond.setAttribute("aria-label", "Review " + moveName(n));
+    diamond.setAttribute("role", "img");
+    diamond.setAttribute("aria-label", "Position worth reviewing");
     diamond.textContent = "◇";
-    diamond.onclick = () => {
-      $("review-move").textContent = moveName(n);
-      $("review-result").textContent =
-        result.reason +
-        (result.cp === undefined
-          ? ""
-          : " · " + (result.cp / 100).toFixed(2) + " pawns lost");
-      $("review-dismiss").onclick = () => {
-        dismissed.add(n);
-        $("review-detail").close();
-        draw(n);
-        button.focus();
-      };
-      $("review-detail").showModal();
-    };
     button.after(diamond);
   }
   function stop() {

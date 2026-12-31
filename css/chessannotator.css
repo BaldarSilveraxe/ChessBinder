@@ -1233,17 +1233,12 @@ dialog pre {
   text-transform: none;
   letter-spacing: normal;
 }
-.left .tree button.review-diamond {
-  border: 0;
-  background: transparent;
+.tree .review-diamond {
+  cursor: default;
   padding: 0 3px;
   color: #bac3ce;
   font: 16px/1 system-ui, sans-serif;
   vertical-align: middle;
-}
-.left .tree button.review-diamond:hover {
-  background: #344e68;
-  color: white;
 }
 #engine-settings .field {
   display: flex;
