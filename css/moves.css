@@ -1,0 +1,38 @@
+/* Shared by the two previews and their print layouts. */
+.chess-move-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 1.55em;
+  line-height: 1.55;
+  orphans: 2;
+  widows: 2;
+}
+.chess-move-number {
+  font-variant-numeric: tabular-nums;
+}
+.move-mainline {
+  font-weight: bold;
+}
+.move-comment {
+  font-weight: normal;
+  font-style: italic;
+}
+.move-opening {
+  font-weight: bold;
+  font-style: italic;
+}
+.move-variation {
+  font-weight: normal;
+}
+.move-quote {
+  margin-inline-start: calc((var(--depth) - 1) * 1em + 0.35em);
+  padding-inline-start: 0.75em;
+  border-inline-start: 2px solid #8ca39c;
+}
+.move-keep {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.chess-move-blank {
+  min-height: 0.8em;
+}

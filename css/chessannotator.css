@@ -793,25 +793,7 @@ button.danger {
 .diagram-toolbar {
   display: none !important;
 }
-.chess-move-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  min-height: 1.55em;
-  line-height: 1.55;
-}
-.move-mainline {
-  font-weight: bold;
-}
-.move-variation {
-  font-weight: normal;
-}
-.move-comment {
-  font-weight: normal;
-  font-style: italic;
-}
-.chess-move-blank {
-  min-height: 0.8em;
-}
+
 .nag-symbol {
   white-space: nowrap;
   display: inline-block;

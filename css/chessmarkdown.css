@@ -447,33 +447,7 @@ button:hover {
   text-decoration-thickness: 1px;
   text-underline-offset: 0.13em;
 }
-.chess-move-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  min-height: 1.55em;
-  line-height: 1.55;
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-.chess-move-number {
-  font-weight: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.move-mainline {
-  font-weight: bold;
-  font-style: normal;
-}
-.move-variation {
-  font-weight: normal;
-  font-style: normal;
-}
-.move-comment {
-  font-weight: normal;
-  font-style: italic;
-}
-.chess-move-blank {
-  min-height: 0.8em;
-}
+
 .nag {
   display: inline;
   white-space: normal;

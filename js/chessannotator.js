@@ -4562,11 +4562,13 @@
     const variations = [];
     let inComment = false;
     const weight = () => inComment ? "comment" : variations.length ? "variation" : "mainline";
-    const rendered = lines.map((line) => {
+    const rows = [];
+    for (const line of lines) {
+      const start = rows.length;
       const tokens = new Map(
         annotationTokens(line).map((token) => [token.start, token])
       );
-      let html = "", run = "", plain = "", mode = weight(), i = 0;
+      let run = "", plain = "", mode = weight(), i = 0;
       const flushText = (trim = false) => {
         const text = trim ? plain.replace(/[ \t]+$/, "") : plain;
         run += mode === "comment" ? esc(text) : formatMoveText(text);
@@ -4574,7 +4576,14 @@
       };
       const flushRun = () => {
         flushText();
-        if (run) html += '<span class="move-' + mode + '">' + run + "</span>";
+        const body = run.trim();
+        if (body) {
+          const depth = variations.length;
+          const eco = mode === "comment" && body.match(/^(?:\[([A-E]\d{2})\]|([A-E]\d{2}))\s*[—–-]\s*(.+)$/);
+          const type = eco ? "opening" : mode;
+          const text = eco ? "[" + (eco[1] || eco[2]) + "] \u2014 " + eco[3] : body;
+          rows.push({ depth, type, text });
+        }
         run = "";
       };
       const useMode = (next) => {
@@ -4648,24 +4657,26 @@
         if (char === ";") {
           lineComment = true;
           useMode("comment");
-          plain += char;
           i++;
           continue;
         }
         if (char === "(" || char === "[") {
+          flushRun();
           variations.push(char === "(" ? ")" : "]");
-          useMode("variation");
-          plain += char;
+          mode = "variation";
           i++;
           continue;
         }
         if (char === ")" || char === "]") {
-          useMode("variation");
-          plain += char;
+          if (variations.at(-1) === char) {
+            flushRun();
+            variations.pop();
+            mode = weight();
+          } else {
+            plain += char;
+            warnings.push("Unmatched variation delimiter: " + char);
+          }
           i++;
-          if (variations[variations.length - 1] === char) variations.pop();
-          else warnings.push("Unmatched variation delimiter: " + char);
-          useMode(weight());
           continue;
         }
         useMode(weight());
@@ -4674,11 +4685,21 @@
         i++;
       }
       flushRun();
-      return '<div class="chess-move-line' + (!line.trim() ? " chess-move-blank" : "") + '">' + html + "</div>\n";
-    }).join("");
+      if (!line.trim() && rows.length === start)
+        rows.push({ depth: variations.length, type: "blank", text: "" });
+    }
     if (inComment) warnings.push("Unclosed brace comment in moves block.");
     if (variations.length) warnings.push("Unclosed variation in moves block.");
-    return rendered;
+    return rows.map(({ depth, type, text }, i) => {
+      const next = rows[i + 1];
+      const classes = ["chess-move-line"];
+      if (type === "blank") classes.push("chess-move-blank");
+      if (depth) classes.push("move-quote");
+      if (next && next.depth === depth && ["opening", "comment"].includes(next.type) && ["mainline", "variation", "opening"].includes(type))
+        classes.push("move-keep");
+      const indent = depth ? ' style="--depth:' + Math.min(depth, 6) + '"' : "";
+      return '<div class="' + classes.join(" ") + '"' + indent + '><span class="move-' + type + '">' + text + "</span></div>\n";
+    }).join("");
   }
   function parseGameTags(content) {
     const tags2 = /* @__PURE__ */ Object.create(null);
@@ -4801,15 +4822,19 @@
   function figurineIsBold(parent2) {
     if (!parent2 || parent2.closest(".move-variation,.move-comment")) return false;
     return Boolean(
-      parent2.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
+      parent2.closest(
+        ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th"
+      )
     );
   }
   function figurineIsItalic(parent2) {
     if (!parent2) return false;
     const context = parent2.closest(
-      ".move-comment,.move-variation,.move-mainline,em,i"
+      ".move-comment,.move-opening,.move-variation,.move-mainline,em,i"
     );
-    return Boolean(context && context.matches(".move-comment,em,i"));
+    return Boolean(
+      context && context.matches(".move-comment,.move-opening,em,i")
+    );
   }
   var boldArtworkCache = /* @__PURE__ */ new Map();
   function boldFigurineArtwork(markup) {
@@ -5226,52 +5251,75 @@
     let d = markerData(n, marker || {});
     return Object.entries(d).map(([k, v]) => k + ": " + v).join("\n");
   }
-  function markdownParts(root2, tags2, options2) {
-    const note = options2.exportOpenings ? openingNote : void 0;
-    let parts = [];
-    if (options2.includeHeader) parts.push({ type: "game", text: tagText(tags2) });
-    let buffer = [];
-    function flush() {
-      if (buffer.length) {
-        parts.push({
-          type: "moves",
-          text: buffer.reduce(
-            (line, part) => line + (line && !part.startsWith("\n") ? " " : "") + part,
-            ""
-          )
-        });
-        buffer = [];
+  function publishMoves(root2, tags2, options2, mark) {
+    let lines = [];
+    const addComment = (text) => {
+      if (text) lines.push(comment(text));
+    };
+    const diagram2 = (node3) => {
+      if (mark && node3.marker) {
+        mark(lines.join("\n"), node3);
+        lines = [];
+        return true;
+      }
+      return false;
+    };
+    function line(node3, siblings, main) {
+      let pair = false;
+      while (node3) {
+        const white = node3.parent.fen.split(" ")[1] === "w";
+        const move = [node3.move.san, ...node3.nags.map((n) => "$" + n)].join(" ");
+        addComment(node3.before);
+        if (!white && pair && !node3.before) lines[lines.length - 1] += " " + move;
+        else lines.push(movePrefix(node3) + " " + move);
+        const opening = options2.exportOpenings && openingNote(node3);
+        if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] \u2014 "));
+        addComment(node3.after);
+        const alternatives = siblings ? node3.parent.children.slice(1) : [];
+        for (const alternative of alternatives) {
+          const start = lines.length;
+          line(alternative, false, false);
+          lines[start] = "(" + lines[start];
+          const end = lines.length - 1;
+          if (lines[end].endsWith("\n")) lines.push(")");
+          else lines[end] += ")";
+        }
+        const marked = main && diagram2(node3);
+        pair = white && !marked && !opening && !node3.after && !alternatives.length;
+        node3 = node3.children[0];
+        siblings = true;
       }
     }
-    function mark(n2) {
-      flush();
-      parts.push({ type: "chess", text: diagramBlock(n2), data: markerData(n2) });
-    }
-    if (root2.after) buffer.push(comment(root2.after));
-    if (root2.marker) mark(root2);
-    let n = root2.children[0], prev = null;
-    while (n) {
-      const newLine = prev && n.parent.fen.split(" ")[1] === "w";
-      buffer.push((newLine ? "\n" : "") + nodeText(n, prev, note));
-      for (const sibling of n.parent.children.slice(1))
-        buffer.push("(" + branchText(sibling, false, null, note) + ")");
-      if (n.marker) {
-        mark(n);
-        prev = null;
-      } else prev = n;
-      n = n.children[0];
-    }
-    buffer.push(tags2.Result || "*");
-    flush();
+    addComment(root2.after);
+    diagram2(root2);
+    line(root2.children[0], true, true);
+    const result = tags2.Result || "*";
+    if (lines.length && /^\d+\./.test(lines.at(-1)))
+      lines[lines.length - 1] += " " + result;
+    else lines.push(result);
+    return lines.join("\n");
+  }
+  function markdownParts(root2, tags2, options2) {
+    const parts = [];
+    if (options2.includeHeader) parts.push({ type: "game", text: tagText(tags2) });
+    const remaining = publishMoves(root2, tags2, options2, (text, node3) => {
+      if (text) parts.push({ type: "moves", text });
+      parts.push({
+        type: "chess",
+        text: diagramBlock(node3),
+        data: markerData(node3)
+      });
+    });
+    if (remaining) parts.push({ type: "moves", text: remaining });
     let other = [];
-    walk(root2, (n2) => {
-      if (n2.marker && !mainline(n2)) other.push(n2);
+    walk(root2, (n) => {
+      if (n.marker && !mainline(n)) other.push(n);
     });
     if (other.length) {
       parts.push({ type: "heading", text: "Variation diagrams" });
-      for (const n2 of other) {
-        let data = markerData(n2);
-        data.caption = moveName(n2) + " (variation) \u2014 " + data.caption;
+      for (const n of other) {
+        let data = markerData(n);
+        data.caption = moveName(n) + " (variation) \u2014 " + data.caption;
         parts.push({
           type: "chess",
           data,
@@ -9503,7 +9551,7 @@
     return rawPGN(root, tags);
   }
   function movetext2() {
-    return movetext(root, tags, exportNote());
+    return publishMoves(root, tags, options);
   }
   function markdownParts2() {
     return markdownParts(root, tags, options);

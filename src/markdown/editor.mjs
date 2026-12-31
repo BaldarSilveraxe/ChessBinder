@@ -928,8 +928,44 @@ function paginate(
   function exceeds(c) {
     return c.scrollHeight > c.clientHeight + CONFIG.page.overflowTolerance;
   }
+  // A single long variation or comment can exceed even an empty column.
+  // Split only between words, keeping inline SVG, NAGs and note links intact.
+  function splitMove(row, column) {
+    if (!row.classList.contains("chess-move-line")) return null;
+    const span = row.firstElementChild;
+    const cuts = [];
+    for (const child of span.childNodes) {
+      if (child.nodeType !== Node.TEXT_NODE) continue;
+      for (const match of child.data.matchAll(/\s+/g)) {
+        if (match.index) cuts.push([child, match.index]);
+      }
+    }
+    const range = document.createRange();
+    range.setStart(span, 0);
+    const bottom =
+      column.getBoundingClientRect().bottom -
+      parseFloat(getComputedStyle(row).lineHeight) * 0.35;
+    let lo = 0,
+      hi = cuts.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      range.setEnd(...cuts[mid]);
+      if (range.getBoundingClientRect().bottom <= bottom) lo = mid + 1;
+      else hi = mid;
+    }
+    if (!lo) return null;
+    range.setStart(...cuts[lo - 1]);
+    range.setEnd(span, span.childNodes.length);
+    const rest = row.cloneNode(false);
+    rest.removeAttribute("id");
+    const body = span.cloneNode(false);
+    body.append(range.extractContents());
+    rest.append(body);
+    row.classList.remove("move-keep");
+    return rest;
+  }
   newPage();
-  for (const node of Array.from(template.content.children)) {
+  for (let node of Array.from(template.content.children)) {
     const cmd = node.dataset.layoutCommand;
     if (PUBLICATION_COMMANDS.includes(cmd)) {
       try {
@@ -974,15 +1010,31 @@ function paginate(
     let c = columns[active],
       hadContent = c.childElementCount > 0;
     c.append(node);
+    if (
+      exceeds(c) &&
+      hadContent &&
+      node.classList.contains("chess-move-line") &&
+      node.offsetHeight > c.clientHeight
+    ) {
+      const rest = splitMove(node, c);
+      if (rest) {
+        advance();
+        c = columns[active];
+        c.append(rest);
+        node = rest;
+        hadContent = false;
+      }
+    }
     if (exceeds(c) && hadContent) {
       node.remove();
-      // Keep trailing headings with the next block when both fit.
+      // Carry headings and linked move/opening lines with the next block when both fit.
       // Never empty an existing column or override an explicit layout break.
       const previousColumn = c;
       const headings = [];
       for (
         let tail = c.lastElementChild;
-        tail && /^H[1-6]$/.test(tail.tagName);
+        tail &&
+        (/^H[1-6]$/.test(tail.tagName) || tail.classList.contains("move-keep"));
         tail = tail.previousElementSibling
       ) {
         headings.unshift(tail);
@@ -991,7 +1043,16 @@ function paginate(
       advance();
       c = columns[active];
       c.append(...headings, node);
-      if (headings.length && exceeds(c)) previousColumn.append(...headings);
+      if (headings.length && exceeds(c) && !node.matches(".chess-move-line"))
+        previousColumn.append(...headings);
+    }
+    while (exceeds(c)) {
+      const rest = splitMove(node, c);
+      if (!rest) break;
+      advance();
+      c = columns[active];
+      c.append(rest);
+      node = rest;
     }
     if (exceeds(c)) {
       sheet.classList.add("overflowing");

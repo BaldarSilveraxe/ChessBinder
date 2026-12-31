@@ -171,6 +171,20 @@ try {
     await show.uncheck();
     assert(!(await note.isVisible()));
     assert.match(await a.locator("#preview").innerText(), /Accelerated London/);
+    const openingStyle = async (frame) =>
+      frame
+        .locator("#preview .move-opening")
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [
+            style.fontStyle,
+            style.fontWeight,
+            el.textContent.slice(0, 5),
+          ];
+        });
+    assert.deepEqual(await openingStyle(a), ["italic", "700", "[A40]"]);
+    assert((await a.locator("#preview .move-quote").count()) > 0);
     await publish.uncheck();
     await optionsMenu.click();
     assert.equal(await a.locator("#after").inputValue(), originalNote);
@@ -349,6 +363,55 @@ try {
       assert.equal(new Set(codes).size, 64);
       for (const n of [42, 43, 46, 47, 144]) assert(codes.includes(n));
     }
+    // Make the variation comment longer than one column. Check all text
+    // survives pagination and that the opening stays with the associated move.
+    const longNote = "strategy ".repeat(1200);
+    await source.fill(
+      [
+        "---",
+        "columns: 2",
+        "---",
+        "```moves",
+        "1. e4 {B00 — King's Pawn Game} {Take the center.}",
+        "(1. d4 d5 (1... Nf6 {" + longNote + "finished}) 2. Bf4)",
+        "1... e5",
+        "```",
+      ].join("\n"),
+    );
+    await m
+      .locator("#preview .move-comment")
+      .filter({ hasText: "finished" })
+      .waitFor();
+    assert.deepEqual(await openingStyle(m), ["italic", "700", "[B00]"]);
+    assert((await m.locator("#preview .page-column").count()) > 2);
+    assert.equal(await m.locator(".sheet.overflowing").count(), 0);
+    assert.equal(
+      (await m.locator("#preview").textContent()).match(/strategy/g).length,
+      1200,
+    );
+    assert(
+      await m
+        .locator("#preview .move-opening")
+        .evaluate(
+          (el) =>
+            el.parentElement.previousElementSibling?.querySelector(
+              ".move-mainline",
+            ) !== null &&
+            !!el.parentElement.nextElementSibling?.querySelector(
+              ".move-comment",
+            ),
+        ),
+    );
+    assert(
+      await m
+        .locator("#preview .move-quote .move-comment")
+        .first()
+        .evaluate(
+          (el) =>
+            getComputedStyle(el.parentElement).borderLeftStyle === "solid" &&
+            el.parentElement.style.getPropertyValue("--depth") === "2",
+        ),
+    );
     await page.setViewportSize({ width: 340, height: 680 });
     await m.locator("#source").fill("Narrow screen");
     await md.waitForFunction(() =>

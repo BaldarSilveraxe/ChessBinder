@@ -1,7 +1,7 @@
 import { openingNote } from "./openings.mjs";
 import { markerData } from "./markers.mjs";
-import { walk, mainline, moveName } from "./game-tree.mjs";
-import { tagText, comment, nodeText, branchText } from "./pgn-serializer.mjs";
+import { walk, mainline, moveName, movePrefix } from "./game-tree.mjs";
+import { tagText, comment } from "./pgn-serializer.mjs";
 function fence(kind, body) {
   let len = Math.max(
     3,
@@ -16,46 +16,70 @@ function diagramBlock(n, marker = n.marker) {
     .map(([k, v]) => k + ": " + v)
     .join("\n");
 }
-function markdownParts(root, tags, options) {
-  const note = options.exportOpenings ? openingNote : undefined;
-  let parts = [];
-  if (options.includeHeader) parts.push({ type: "game", text: tagText(tags) });
-  let buffer = [];
-  function flush() {
-    if (buffer.length) {
-      parts.push({
-        type: "moves",
-        text: buffer.reduce(
-          (line, part) =>
-            line + (line && !part.startsWith("\n") ? " " : "") + part,
-          "",
-        ),
-      });
-      buffer = [];
+// Keep the source legible without changing the PGN serializer or stored notes.
+// Each branch has its own move-pairing state. A diagram also ends a pair.
+function publishMoves(root, tags, options, mark) {
+  let lines = [];
+  const addComment = (text) => {
+    if (text) lines.push(comment(text));
+  };
+  const diagram = (node) => {
+    if (mark && node.marker) {
+      mark(lines.join("\n"), node);
+      lines = [];
+      return true;
+    }
+    return false;
+  };
+  function line(node, siblings, main) {
+    let pair = false;
+    while (node) {
+      const white = node.parent.fen.split(" ")[1] === "w";
+      const move = [node.move.san, ...node.nags.map((n) => "$" + n)].join(" ");
+      addComment(node.before);
+      if (!white && pair && !node.before) lines[lines.length - 1] += " " + move;
+      else lines.push(movePrefix(node) + " " + move);
+      const opening = options.exportOpenings && openingNote(node);
+      if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] — "));
+      addComment(node.after);
+      const alternatives = siblings ? node.parent.children.slice(1) : [];
+      for (const alternative of alternatives) {
+        const start = lines.length;
+        line(alternative, false, false);
+        lines[start] = "(" + lines[start];
+        const end = lines.length - 1;
+        if (lines[end].endsWith("\n")) lines.push(")");
+        else lines[end] += ")";
+      }
+      const marked = main && diagram(node);
+      pair =
+        white && !marked && !opening && !node.after && !alternatives.length;
+      node = node.children[0];
+      siblings = true;
     }
   }
-  function mark(n) {
-    flush();
-    parts.push({ type: "chess", text: diagramBlock(n), data: markerData(n) });
-  }
-  if (root.after) buffer.push(comment(root.after));
-  if (root.marker) mark(root);
-  let n = root.children[0],
-    prev = null;
-  while (n) {
-    // Give the publishing engine a break opportunity between full moves.
-    const newLine = prev && n.parent.fen.split(" ")[1] === "w";
-    buffer.push((newLine ? "\n" : "") + nodeText(n, prev, note));
-    for (const sibling of n.parent.children.slice(1))
-      buffer.push("(" + branchText(sibling, false, null, note) + ")");
-    if (n.marker) {
-      mark(n);
-      prev = null;
-    } else prev = n;
-    n = n.children[0];
-  }
-  buffer.push(tags.Result || "*");
-  flush();
+  addComment(root.after);
+  diagram(root);
+  line(root.children[0], true, true);
+  const result = tags.Result || "*";
+  if (lines.length && /^\d+\./.test(lines.at(-1)))
+    lines[lines.length - 1] += " " + result;
+  else lines.push(result);
+  return lines.join("\n");
+}
+
+function markdownParts(root, tags, options) {
+  const parts = [];
+  if (options.includeHeader) parts.push({ type: "game", text: tagText(tags) });
+  const remaining = publishMoves(root, tags, options, (text, node) => {
+    if (text) parts.push({ type: "moves", text });
+    parts.push({
+      type: "chess",
+      text: diagramBlock(node),
+      data: markerData(node),
+    });
+  });
+  if (remaining) parts.push({ type: "moves", text: remaining });
   let other = [];
   walk(root, (n) => {
     if (n.marker && !mainline(n)) other.push(n);
@@ -92,4 +116,4 @@ function markdown(root, tags, options) {
   );
 }
 
-export { fence, diagramBlock, markdownParts, markdown };
+export { publishMoves, fence, diagramBlock, markdownParts, markdown };
