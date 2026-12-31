@@ -75,3 +75,18 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+Stockfish.js 19 Lite, single-threaded (npm stockfish 19.0.2)
+Copyright 2026 Chess.com, LLC. WebAssembly port by Nathan Rugg.
+Based on Stockfish by T. Romstad, M. Costalba, J. Kiiski, G. Linscott
+and other contributors. Evaluation network by Chris Bao (sscg13).
+License: GNU GPL version 3. See vendor/stockfish/Copying.txt and
+ChessAnnotator → Help → Third-party licenses for the full license.
+
+Unmodified engine files: vendor/stockfish/stockfish-19-lite-single.js and .wasm
+Release: https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2
+Corresponding source and build scripts: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
+Source archive: https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz
+Network: https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d
+ChessBinder worker adapter and portable loader: src/engine.mjs and build.mjs
+https://github.com/BaldarSilveraxe/chessbinder

@@ -1226,3 +1226,38 @@ dialog pre {
 #backup-list button:last-child {
   color: #a42a26;
 }
+
+#review-progress {
+  float: right;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.left .tree button.review-diamond {
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  color: #bac3ce;
+  font: 16px/1 system-ui, sans-serif;
+  vertical-align: middle;
+}
+.left .tree button.review-diamond:hover {
+  background: #344e68;
+  color: white;
+}
+#engine-settings .field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 16px;
+}
+#engine-settings select {
+  max-width: 100%;
+  padding: 6px;
+}
+#engine-settings p {
+  font-size: 14px;
+  line-height: 1.5;
+}
