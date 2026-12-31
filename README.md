@@ -126,3 +126,11 @@ Release 3 uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Cla
 ### Stockfish 19 Lite
 
 The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). [Corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) · [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz) · [Network](https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d). Retain the license, notices and access to matching source when redistributing. The two engine files are copied from the bin directory of the stockfish 19.0.2 npm package. The portable edition uses the adapter in src/engine.mjs to load the same WebAssembly without a server.
+
+## ChessViewer preview
+
+Open `chessviewer.html` directly. It is intentionally absent from the site navigation. The build also creates `dist/ChessViewer.html` for offline reading.
+
+Open or paste PGN or ChessPGNMarkdown. Use Left and Right to step through moves, Home and End to jump, and Space to play or pause when focus is outside an interactive control. Click a move to follow a variation. Diagram references open independently of the replay board. The hosted viewer can send a copy of the current game to ChessAnnotator through its standard file-open confirmation. The offline viewer downloads that copy instead.
+
+Options are local to the reader. The six board badges show move annotations supplied by the author. Optional Stockfish analysis is off initially. Enable the evaluation bar, numerical score, or neutral review diamonds separately. Diamonds include side lines and use a default loss threshold of half a pawn. Hide annotations also suspends analysis. No game edits or engine scores are saved by the reader.

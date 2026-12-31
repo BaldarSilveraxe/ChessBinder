@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>ChessViewer · ChessBinder</title>
+    <link rel="stylesheet" href="css/viewer.css" />
+  </head>
+  <body>
+    <header>
+      <strong>♞ ChessViewer</strong><button id="open">Open file</button
+      ><input hidden id="file" type="file" accept=".pgn,.md,.txt" /><button
+        id="paste"
+      >
+        Paste PGN</button
+      ><button id="options">Options</button
+      ><button id="full" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+    </header>
+    <main>
+      <section id="stage" aria-label="Replay">
+        <div id="top"></div>
+        <div id="frame">
+          <div id="bar" hidden><div></div></div>
+          <div id="board"></div>
+        </div>
+        <div id="bottom"></div>
+        <div id="controls">
+          <button
+            id="first"
+            title="First position (Home)"
+            aria-label="First position"
+          >
+            |‹
+          </button>
+          <button
+            id="prev"
+            title="Previous move (Left)"
+            aria-label="Previous move"
+          >
+            ‹
+          </button>
+          <button id="play" title="Play or pause (Space)">Play</button>
+          <button id="next" title="Next move (Right)" aria-label="Next move">
+            ›
+          </button>
+          <button id="last" title="End of line (End)" aria-label="End of line">
+            ›|
+          </button>
+        </div>
+        <div class="row">
+          <button id="flip">Flip board</button><button id="fen">Copy FEN</button
+          ><button id="back" hidden>Return to mainline</button>
+        </div>
+      </section>
+      <article>
+        <div id="intro">
+          <select id="games" aria-label="Game"></select>
+          <div class="row"><small id="event"></small><b id="result"></b></div>
+          <h1 id="names"></h1>
+          <div id="opening"></div>
+        </div>
+        <div id="book" tabindex="0" aria-label="Game notation"></div>
+        <footer>
+          <span id="status" role="status"></span
+          ><button id="edit">Open in ChessAnnotator ↗</button>
+        </footer>
+      </article>
+    </main>
+    <dialog id="importer">
+      <form method="dialog"><button class="close">Close</button></form>
+      <h2>Paste a game</h2>
+      <textarea
+        id="source"
+        aria-label="PGN or ChessPGNMarkdown"
+        placeholder="PGN or ChessPGNMarkdown"
+        rows="10"
+      ></textarea>
+      <p id="error" role="alert"></p>
+      <button id="load">Read games</button>
+    </dialog>
+    <dialog id="picture">
+      <form method="dialog"><button class="close">Close</button></form>
+      <h2 id="reference"></h2>
+      <div id="figure"></div>
+    </dialog>
+    <dialog id="settings">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Options</h2>
+      <fieldset>
+        <legend>Reading</legend>
+        <label><input id="hide" type="checkbox" /> Hide annotations</label>
+        <label><input id="fan" type="checkbox" /> Figurine notation</label>
+        <label><input id="coords" type="checkbox" checked /> Coordinates</label>
+        <label
+          ><input id="highlight" type="checkbox" checked /> Highlight last
+          move</label
+        >
+        <label
+          ><input id="badges" type="checkbox" checked /> Move symbols on
+          board</label
+        >
+        <label
+          ><input id="position" type="checkbox" /> Position symbols below
+          board</label
+        >
+        <label
+          >Board size
+          <input id="size" type="range" min="60" max="100" value="100"
+        /></label>
+      </fieldset>
+      <fieldset>
+        <legend>Playback</legend>
+        <label
+          ><input id="animate" type="checkbox" checked /> Animate moves</label
+        >
+        <label
+          >Animation
+          <select id="speed">
+            <option value="150">Fast</option>
+            <option value="300" selected>Normal</option>
+            <option value="500">Slow</option>
+            <option value="750">Study</option>
+          </select></label
+        >
+        <label
+          >Autoplay
+          <select id="delay">
+            <option value="1">1 second</option>
+            <option value="2" selected>2 seconds</option>
+            <option value="4">4 seconds</option>
+            <option value="8">8 seconds</option>
+          </select></label
+        >
+        <label
+          ><input id="pause" type="checkbox" checked /> Pause at comments</label
+        >
+      </fieldset>
+      <fieldset>
+        <legend>Engine</legend>
+        <label
+          ><input id="engine" type="checkbox" /> Enable Stockfish 19 Lite</label
+        >
+        <div id="features">
+          <label><input id="meter" type="checkbox" /> Evaluation bar</label>
+          <label
+            ><input id="number" type="checkbox" /> Numerical evaluation</label
+          >
+          <label
+            ><input id="diamonds" type="checkbox" /> Review diamonds ◇ including
+            variations</label
+          >
+          <label
+            >Threshold in pawns
+            <select id="threshold"></select
+          ></label>
+        </div>
+      </fieldset>
+      <a href="about.html" target="_blank" rel="noopener"
+        >Credits and licenses</a
+      >
+      ·
+      <a
+        href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2"
+        target="_blank"
+        rel="noopener"
+        >Stockfish source</a
+      >
+    </dialog>
+    <script src="js/chessviewer.js"></script>
+  </body>
+</html>
