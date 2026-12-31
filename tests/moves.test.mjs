@@ -80,3 +80,32 @@ test("variation diagrams follow printed moves across branches, independent of ma
     expected.map((n) => n.fen),
   );
 });
+
+test("variation references follow comments, renumber on removal and stay out of PGN and moves-only copies", () => {
+  const { root, tags } = parsePGN(
+    "1. e4 (1. d4 {Plan} d5 (1... Nf6) 2. c4) e5 *",
+  );
+  const original = annotatedPGN(root, tags);
+  const d4 = root.children[1],
+    d5 = d4.children[0],
+    nf6 = d4.children[1];
+  for (const n of [nf6, d5, d4]) n.marker = { caption: "My caption" };
+  const body = markdown(root, tags, {});
+  assert.ok(
+    body.includes(
+      "(1. d4\n{Plan}\n{See Diagram V1.}\n1... d5\n{See Diagram V2.}\n(1... Nf6\n{See Diagram V3.})",
+    ),
+  );
+  assert.ok(body.includes("caption: 1... Nf6 — My caption"));
+  assert.deepEqual(
+    [...body.matchAll(/^variation: (V\d+)$/gm)].map((m) => m[1]),
+    ["V1", "V2", "V3"],
+  );
+  assert.equal(annotatedPGN(root, tags), original);
+  assert.doesNotMatch(publishMoves(root, tags, {}), /See Diagram/);
+  d4.marker = null;
+  const updated = markdown(root, tags, {});
+  assert.doesNotMatch(updated, /V3/);
+  assert.match(updated, /1\.\.\. Nf6\n\{See Diagram V2\.\}/);
+  assert.equal(nf6.marker.caption, "My caption");
+});

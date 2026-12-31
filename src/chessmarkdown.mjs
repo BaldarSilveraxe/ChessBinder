@@ -44,7 +44,9 @@ function publishMoves(root, tags, options, mark, onVariationDiagram) {
       addComment(node.after);
       // A side line is printed here, before its nested alternatives and
       // before the parent line resumes. Collect its diagrams in that order.
-      if (!main && node.marker) onVariationDiagram?.(node);
+      const reference = !main && node.marker && onVariationDiagram;
+      if (reference)
+        addComment("See Diagram V" + onVariationDiagram(node) + ".");
       const alternatives = siblings ? node.parent.children.slice(1) : [];
       for (const alternative of alternatives) {
         const start = lines.length;
@@ -56,7 +58,12 @@ function publishMoves(root, tags, options, mark, onVariationDiagram) {
       }
       const marked = main && diagram(node);
       pair =
-        white && !marked && !opening && !node.after && !alternatives.length;
+        white &&
+        !marked &&
+        !reference &&
+        !opening &&
+        !node.after &&
+        !alternatives.length;
       node = node.children[0];
       siblings = true;
     }
@@ -92,9 +99,10 @@ function markdownParts(root, tags, options) {
   if (remaining) parts.push({ type: "moves", text: remaining });
   if (variationDiagrams.length) {
     parts.push({ type: "heading", text: "Variation diagrams" });
-    for (const n of variationDiagrams) {
-      let data = markerData(n);
-      data.caption = moveName(n) + " (variation) — " + data.caption;
+    for (const [index, n] of variationDiagrams.entries()) {
+      const data = markerData(n);
+      data.variation = "V" + (index + 1);
+      data.caption = [moveName(n), data.caption].filter(Boolean).join(" — ");
       parts.push({
         type: "chess",
         data,

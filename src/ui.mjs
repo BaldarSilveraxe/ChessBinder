@@ -1,3 +1,4 @@
+import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
 import { openingNote } from "./openings.mjs";
 import { treeLine, markerButton, commentLink } from "./tree-view.mjs";
 import { boardMarkup } from "./board.mjs";
@@ -626,6 +627,7 @@ function ensurePreview() {
             : diagram(p.data, ++count),
     )
     .join("");
+  assignDiagramNumbers($("preview"), true);
   if (options.figurine) applyFigurineNotation($("preview"));
   previewValid = true;
 }
@@ -637,6 +639,13 @@ function preparePrint() {
   flushPending();
   ensurePreview();
   $("print-document").innerHTML = $("preview").innerHTML;
+  // The print copy shares a document with the interactive preview.
+  for (const board of $("print-document").querySelectorAll("[data-variation]"))
+    board.removeAttribute("id");
+  for (const link of $("print-document").querySelectorAll(
+    ".variation-reference",
+  ))
+    link.removeAttribute("href");
   $("print-document").classList.toggle("two-columns", options.twoColumns);
 }
 function renderOutputMode() {

@@ -87,6 +87,26 @@ function runTests() {
         .join("|") === "Diagram 1 — First|Diagram 2"
     );
   });
+  test("Variation references stay within each game and leave mainline numbering intact", () => {
+    const t = document.createElement("template");
+    const game =
+      movesFence("(1. d4 {See Diagram V1.})") +
+      diagram({ fen, variation: "V1" }, 1);
+    t.innerHTML = diagram({ fen }, 0) + game + game + diagram({ fen }, 3);
+    assignDiagramNumbers(t.content, true);
+    const boards = [...t.content.querySelectorAll("[data-variation]")];
+    const links = [...t.content.querySelectorAll(".variation-reference")];
+    return (
+      links.length === 2 &&
+      boards[0].id !== boards[1].id &&
+      links.every(
+        (link, i) => link.getAttribute("href") === "#" + boards[i].id,
+      ) &&
+      [...t.content.querySelectorAll(".diagram-number")]
+        .map((x) => x.textContent)
+        .join("|") === "Diagram 1|Diagram V1|Diagram V1|Diagram 2"
+    );
+  });
   test("PGN tag extraction", () =>
     parseGameTags('[White "Player A"]\n[Black "Player B"]').white ===
     "Player A");
