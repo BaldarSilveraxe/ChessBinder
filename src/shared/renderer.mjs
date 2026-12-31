@@ -454,136 +454,168 @@ function movesFence(content, warnings = [], env = null) {
   // split the move block between any pair of lines without broken markup.
   const weight = () =>
     inComment ? "comment" : variations.length ? "variation" : "mainline";
-  const rendered = lines
-    .map((line) => {
-      const tokens = new Map(
-        annotationTokens(line).map((token) => [token.start, token]),
-      );
-      let html = "",
-        run = "",
-        plain = "",
-        mode = weight(),
-        i = 0;
-      const flushText = (trim = false) => {
-        const text = trim ? plain.replace(/[ \t]+$/, "") : plain;
-        run += mode === "comment" ? esc(text) : formatMoveText(text);
-        plain = "";
-      };
-      const flushRun = () => {
+  const rows = [];
+  for (const line of lines) {
+    const start = rows.length;
+    const tokens = new Map(
+      annotationTokens(line).map((token) => [token.start, token]),
+    );
+    let run = "",
+      plain = "",
+      mode = weight(),
+      i = 0;
+    const flushText = (trim = false) => {
+      const text = trim ? plain.replace(/[ \t]+$/, "") : plain;
+      run += mode === "comment" ? esc(text) : formatMoveText(text);
+      plain = "";
+    };
+    const flushRun = () => {
+      flushText();
+      const body = run.trim();
+      if (body) {
+        const depth = variations.length;
+        // Accept earlier exports as well as the bracketed Markdown form.
+        const eco =
+          mode === "comment" &&
+          body.match(/^(?:\[([A-E]\d{2})\]|([A-E]\d{2}))\s*[—–-]\s*(.+)$/);
+        const type = eco ? "opening" : mode;
+        const text = eco ? "[" + (eco[1] || eco[2]) + "] — " + eco[3] : body;
+        rows.push({ depth, type, text });
+      }
+      run = "";
+    };
+    const useMode = (next) => {
+      if (mode !== next) {
+        flushRun();
+        mode = next;
+      }
+    };
+    const consumeNag = () => {
+      const token = tokens.get(i);
+      if (!token) return false;
+      if (token.escaped) {
+        plain += token.raw.slice(1);
+      } else if (Object.hasOwn(NAG_META, token.code)) {
+        const spacing = annotationSpacing(
+          line,
+          token.start,
+          token.end,
+          token.code,
+        );
+        flushText(spacing.trim);
+        if (spacing.before) run += " ";
+        run += nagSymbol(token.code);
+        if (spacing.after) run += " ";
+      } else plain += token.raw;
+      i = token.end;
+      return true;
+    };
+    let lineComment = false;
+    while (i < line.length) {
+      const char = line[i];
+      if (env?.notes && char === "\\" && line.slice(i + 1, i + 3) === "^[") {
+        const literal = readEndnote(line, i + 1);
+        if (literal) {
+          plain += line.slice(i + 1, literal.end);
+          i = literal.end;
+          continue;
+        }
+      }
+      const note = env?.notes && readEndnote(line, i);
+      if (note) {
         flushText();
-        if (run) html += '<span class="move-' + mode + '">' + run + "</span>";
-        run = "";
-      };
-      const useMode = (next) => {
-        if (mode !== next) {
-          flushRun();
-          mode = next;
-        }
-      };
-      const consumeNag = () => {
-        const token = tokens.get(i);
-        if (!token) return false;
-        if (token.escaped) {
-          plain += token.raw.slice(1);
-        } else if (Object.hasOwn(NAG_META, token.code)) {
-          const spacing = annotationSpacing(
-            line,
-            token.start,
-            token.end,
-            token.code,
-          );
-          flushText(spacing.trim);
-          if (spacing.before) run += " ";
-          run += nagSymbol(token.code);
-          if (spacing.after) run += " ";
-        } else plain += token.raw;
-        i = token.end;
-        return true;
-      };
-      let lineComment = false;
-      while (i < line.length) {
-        const char = line[i];
-        if (env?.notes && char === "\\" && line.slice(i + 1, i + 3) === "^[") {
-          const literal = readEndnote(line, i + 1);
-          if (literal) {
-            plain += line.slice(i + 1, literal.end);
-            i = literal.end;
-            continue;
-          }
-        }
-        const note = env?.notes && readEndnote(line, i);
-        if (note) {
-          flushText();
-          run += noteReference(note.content, env);
-          i = note.end;
-          continue;
-        }
-        if (inComment || lineComment) {
-          useMode("comment");
-          if (inComment && char === "}") {
-            i++;
-            inComment = false;
-            useMode(weight());
-            continue;
-          }
-          // A backslash before a dollar sign preserves literal note text.
-          if (char === "\\" && line[i + 1] === "$") {
-            plain += "$";
-            i += 2;
-            continue;
-          }
-          if ((char === "$" || char === "\\") && consumeNag()) continue;
-          plain += char;
+        run += noteReference(note.content, env);
+        i = note.end;
+        continue;
+      }
+      if (inComment || lineComment) {
+        useMode("comment");
+        if (inComment && char === "}") {
           i++;
-          continue;
-        }
-        if (char === "{") {
-          inComment = true;
-          useMode("comment");
-          i++;
-          continue;
-        }
-        if (char === ";") {
-          lineComment = true;
-          useMode("comment");
-          plain += char;
-          i++;
-          continue;
-        }
-        if (char === "(" || char === "[") {
-          variations.push(char === "(" ? ")" : "]");
-          useMode("variation");
-          plain += char;
-          i++;
-          continue;
-        }
-        if (char === ")" || char === "]") {
-          useMode("variation");
-          plain += char;
-          i++;
-          if (variations[variations.length - 1] === char) variations.pop();
-          else warnings.push("Unmatched variation delimiter: " + char);
+          inComment = false;
           useMode(weight());
           continue;
         }
-        useMode(weight());
+        // A backslash before a dollar sign preserves literal note text.
+        if (char === "\\" && line[i + 1] === "$") {
+          plain += "$";
+          i += 2;
+          continue;
+        }
         if ((char === "$" || char === "\\") && consumeNag()) continue;
         plain += char;
         i++;
+        continue;
       }
-      flushRun();
+      if (char === "{") {
+        inComment = true;
+        useMode("comment");
+        i++;
+        continue;
+      }
+      if (char === ";") {
+        lineComment = true;
+        useMode("comment");
+        i++;
+        continue;
+      }
+      if (char === "(" || char === "[") {
+        flushRun();
+        variations.push(char === "(" ? ")" : "]");
+        mode = "variation";
+        i++;
+        continue;
+      }
+      if (char === ")" || char === "]") {
+        if (variations.at(-1) === char) {
+          flushRun();
+          variations.pop();
+          mode = weight();
+        } else {
+          plain += char;
+          warnings.push("Unmatched variation delimiter: " + char);
+        }
+        i++;
+        continue;
+      }
+      useMode(weight());
+      if ((char === "$" || char === "\\") && consumeNag()) continue;
+      plain += char;
+      i++;
+    }
+    flushRun();
+    if (!line.trim() && rows.length === start)
+      rows.push({ depth: variations.length, type: "blank", text: "" });
+  }
+  if (inComment) warnings.push("Unclosed brace comment in moves block.");
+  if (variations.length) warnings.push("Unclosed variation in moves block.");
+  return rows
+    .map(({ depth, type, text }, i) => {
+      const next = rows[i + 1];
+      const classes = ["chess-move-line"];
+      if (type === "blank") classes.push("chess-move-blank");
+      if (depth) classes.push("move-quote");
+      if (
+        next &&
+        next.depth === depth &&
+        ["opening", "comment"].includes(next.type) &&
+        ["mainline", "variation", "opening"].includes(type)
+      )
+        classes.push("move-keep");
+      const indent = depth ? ' style="--depth:' + Math.min(depth, 6) + '"' : "";
       return (
-        '<div class="chess-move-line' +
-        (!line.trim() ? " chess-move-blank" : "") +
+        '<div class="' +
+        classes.join(" ") +
+        '"' +
+        indent +
+        '><span class="move-' +
+        type +
         '">' +
-        html +
-        "</div>\n"
+        text +
+        "</span></div>\n"
       );
     })
     .join("");
-  if (inComment) warnings.push("Unclosed brace comment in moves block.");
-  if (variations.length) warnings.push("Unclosed variation in moves block.");
-  return rendered;
 }
 // 06. Game header formatting
 // PGN tag-pair reader; unrelated platform-specific tags are not rendered.
@@ -768,15 +800,19 @@ function figurineParts(text) {
 function figurineIsBold(parent) {
   if (!parent || parent.closest(".move-variation,.move-comment")) return false;
   return Boolean(
-    parent.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th"),
+    parent.closest(
+      ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th",
+    ),
   );
 }
 function figurineIsItalic(parent) {
   if (!parent) return false;
   const context = parent.closest(
-    ".move-comment,.move-variation,.move-mainline,em,i",
+    ".move-comment,.move-opening,.move-variation,.move-mainline,em,i",
   );
-  return Boolean(context && context.matches(".move-comment,em,i"));
+  return Boolean(
+    context && context.matches(".move-comment,.move-opening,em,i"),
+  );
 }
 const boldArtworkCache = new Map();
 function boldFigurineArtwork(markup) {

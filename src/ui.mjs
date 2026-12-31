@@ -40,12 +40,12 @@ import {
   tagText,
   annotatedPGN as serializeAnnotated,
   rawPGN as serializeRaw,
-  movetext as serializeMoves,
 } from "./pgn-serializer.mjs";
 import { validatedMarker } from "./markers.mjs";
 import {
   fence,
   diagramBlock,
+  publishMoves,
   markdownParts as buildParts,
   markdown as buildMarkdown,
 } from "./chessmarkdown.mjs";
@@ -114,7 +114,7 @@ function rawPGN() {
   return serializeRaw(root, tags);
 }
 function movetext() {
-  return serializeMoves(root, tags, exportNote());
+  return publishMoves(root, tags, options);
 }
 function markdownParts() {
   return buildParts(root, tags, options);

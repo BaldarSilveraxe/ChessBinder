@@ -283,9 +283,9 @@
     "",
     "## Mainlines, variations and comments",
     "",
-    "Everything in a `moves` block is bold by default. Enclose alternative moves in parentheses or square brackets to render them in regular weight. Variations may be nested; the entire variation remains regular until its matching outer delimiter closes, even across lines.",
+    "Mainline moves are bold. Enclose variations in parentheses or square brackets. Each starts a new indented line with a vertical rule. Nested lines indent further. The delimiters stay in the source.",
     "",
-    "Text in braces is regular-weight italic commentary. The enclosing curly braces are hidden in the preview and print output but retained in the Markdown source. Semicolon comments also use italics until the end of their line. Comments do not change the variation depth. Annotation codes in comments render in italic style. Blank lines provide paragraph spacing without closing the block.",
+    "Each brace comment starts a new italic line. Write an opening as `{[B00] \u2014 King's Pawn Game}` for a bold italic line. Older labels like `{B00 \u2014 King's Pawn Game}` work too. The enclosing curly braces are hidden in the preview and print output but retained in the Markdown source. Semicolon comments also use italics until the end of their line. Comments do not change the variation depth. Annotation codes in comments render in italic style. Blank lines provide paragraph spacing without closing the block.",
     "",
     "````markdown",
     "```moves",
@@ -1328,11 +1328,13 @@
     const variations = [];
     let inComment = false;
     const weight = () => inComment ? "comment" : variations.length ? "variation" : "mainline";
-    const rendered = lines.map((line) => {
+    const rows = [];
+    for (const line of lines) {
+      const start = rows.length;
       const tokens = new Map(
         annotationTokens(line).map((token) => [token.start, token])
       );
-      let html = "", run = "", plain = "", mode = weight(), i = 0;
+      let run = "", plain = "", mode = weight(), i = 0;
       const flushText = (trim = false) => {
         const text = trim ? plain.replace(/[ \t]+$/, "") : plain;
         run += mode === "comment" ? esc(text) : formatMoveText(text);
@@ -1340,7 +1342,14 @@
       };
       const flushRun = () => {
         flushText();
-        if (run) html += '<span class="move-' + mode + '">' + run + "</span>";
+        const body = run.trim();
+        if (body) {
+          const depth = variations.length;
+          const eco = mode === "comment" && body.match(/^(?:\[([A-E]\d{2})\]|([A-E]\d{2}))\s*[—–-]\s*(.+)$/);
+          const type = eco ? "opening" : mode;
+          const text = eco ? "[" + (eco[1] || eco[2]) + "] \u2014 " + eco[3] : body;
+          rows.push({ depth, type, text });
+        }
         run = "";
       };
       const useMode = (next) => {
@@ -1414,24 +1423,26 @@
         if (char === ";") {
           lineComment = true;
           useMode("comment");
-          plain += char;
           i++;
           continue;
         }
         if (char === "(" || char === "[") {
+          flushRun();
           variations.push(char === "(" ? ")" : "]");
-          useMode("variation");
-          plain += char;
+          mode = "variation";
           i++;
           continue;
         }
         if (char === ")" || char === "]") {
-          useMode("variation");
-          plain += char;
+          if (variations.at(-1) === char) {
+            flushRun();
+            variations.pop();
+            mode = weight();
+          } else {
+            plain += char;
+            warnings.push("Unmatched variation delimiter: " + char);
+          }
           i++;
-          if (variations[variations.length - 1] === char) variations.pop();
-          else warnings.push("Unmatched variation delimiter: " + char);
-          useMode(weight());
           continue;
         }
         useMode(weight());
@@ -1440,11 +1451,21 @@
         i++;
       }
       flushRun();
-      return '<div class="chess-move-line' + (!line.trim() ? " chess-move-blank" : "") + '">' + html + "</div>\n";
-    }).join("");
+      if (!line.trim() && rows.length === start)
+        rows.push({ depth: variations.length, type: "blank", text: "" });
+    }
     if (inComment) warnings.push("Unclosed brace comment in moves block.");
     if (variations.length) warnings.push("Unclosed variation in moves block.");
-    return rendered;
+    return rows.map(({ depth, type, text }, i) => {
+      const next = rows[i + 1];
+      const classes = ["chess-move-line"];
+      if (type === "blank") classes.push("chess-move-blank");
+      if (depth) classes.push("move-quote");
+      if (next && next.depth === depth && ["opening", "comment"].includes(next.type) && ["mainline", "variation", "opening"].includes(type))
+        classes.push("move-keep");
+      const indent = depth ? ' style="--depth:' + Math.min(depth, 6) + '"' : "";
+      return '<div class="' + classes.join(" ") + '"' + indent + '><span class="move-' + type + '">' + text + "</span></div>\n";
+    }).join("");
   }
   function parseGameTags(content) {
     const tags = /* @__PURE__ */ Object.create(null);
@@ -1580,15 +1601,19 @@
   function figurineIsBold(parent) {
     if (!parent || parent.closest(".move-variation,.move-comment")) return false;
     return Boolean(
-      parent.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
+      parent.closest(
+        ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th"
+      )
     );
   }
   function figurineIsItalic(parent) {
     if (!parent) return false;
     const context = parent.closest(
-      ".move-comment,.move-variation,.move-mainline,em,i"
+      ".move-comment,.move-opening,.move-variation,.move-mainline,em,i"
     );
-    return Boolean(context && context.matches(".move-comment,em,i"));
+    return Boolean(
+      context && context.matches(".move-comment,.move-opening,em,i")
+    );
   }
   var boldArtworkCache = /* @__PURE__ */ new Map();
   function boldFigurineArtwork(markup) {
@@ -2418,8 +2443,39 @@
     function exceeds(c) {
       return c.scrollHeight > c.clientHeight + CONFIG.page.overflowTolerance;
     }
+    function splitMove(row, column) {
+      if (!row.classList.contains("chess-move-line")) return null;
+      const span = row.firstElementChild;
+      const cuts = [];
+      for (const child of span.childNodes) {
+        if (child.nodeType !== Node.TEXT_NODE) continue;
+        for (const match of child.data.matchAll(/\s+/g)) {
+          if (match.index) cuts.push([child, match.index]);
+        }
+      }
+      const range = document.createRange();
+      range.setStart(span, 0);
+      const bottom = column.getBoundingClientRect().bottom - parseFloat(getComputedStyle(row).lineHeight) * 0.35;
+      let lo = 0, hi = cuts.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        range.setEnd(...cuts[mid]);
+        if (range.getBoundingClientRect().bottom <= bottom) lo = mid + 1;
+        else hi = mid;
+      }
+      if (!lo) return null;
+      range.setStart(...cuts[lo - 1]);
+      range.setEnd(span, span.childNodes.length);
+      const rest = row.cloneNode(false);
+      rest.removeAttribute("id");
+      const body = span.cloneNode(false);
+      body.append(range.extractContents());
+      rest.append(body);
+      row.classList.remove("move-keep");
+      return rest;
+    }
     newPage();
-    for (const node of Array.from(template.content.children)) {
+    for (let node of Array.from(template.content.children)) {
       const cmd = node.dataset.layoutCommand;
       if (PUBLICATION_COMMANDS.includes(cmd)) {
         try {
@@ -2463,18 +2519,37 @@
       }
       let c = columns[active], hadContent = c.childElementCount > 0;
       c.append(node);
+      if (exceeds(c) && hadContent && node.classList.contains("chess-move-line") && node.offsetHeight > c.clientHeight) {
+        const rest = splitMove(node, c);
+        if (rest) {
+          advance();
+          c = columns[active];
+          c.append(rest);
+          node = rest;
+          hadContent = false;
+        }
+      }
       if (exceeds(c) && hadContent) {
         node.remove();
         const previousColumn = c;
         const headings = [];
-        for (let tail = c.lastElementChild; tail && /^H[1-6]$/.test(tail.tagName); tail = tail.previousElementSibling) {
+        for (let tail = c.lastElementChild; tail && (/^H[1-6]$/.test(tail.tagName) || tail.classList.contains("move-keep")); tail = tail.previousElementSibling) {
           headings.unshift(tail);
         }
         if (headings.length === c.childElementCount) headings.length = 0;
         advance();
         c = columns[active];
         c.append(...headings, node);
-        if (headings.length && exceeds(c)) previousColumn.append(...headings);
+        if (headings.length && exceeds(c) && !node.matches(".chess-move-line"))
+          previousColumn.append(...headings);
+      }
+      while (exceeds(c)) {
+        const rest = splitMove(node, c);
+        if (!rest) break;
+        advance();
+        c = columns[active];
+        c.append(rest);
+        node = rest;
       }
       if (exceeds(c)) {
         sheet.classList.add("overflowing");
