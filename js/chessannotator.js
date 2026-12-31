@@ -4907,16 +4907,21 @@
   function markerButton(n) {
     return '<button type="button" class="marker" data-marker-node="' + n.id + '" title="' + esc("Edit diagram (FEN) \u2014 " + n.marker.caption) + '" aria-label="' + esc("Edit diagram for " + moveName(n)) + '">\u25A3 FEN</button>';
   }
+  function commentLink(node3, timing) {
+    const text = esc(node3[timing]);
+    const label = esc("Edit comment " + timing + " " + moveName(node3));
+    return `<span class="comment" role="button" tabindex="0" data-comment-node="${node3.id}" data-timing="${timing}" title="${label}" aria-label="${label}: ${text}">${text}</span>`;
+  }
   function treeLine(n, selected2, siblings = true, note) {
     let b = "";
     while (n) {
       b += '<span class="num">' + movePrefix(n) + "</span> ";
-      if (n.before) b += '<span class="comment">' + esc(n.before) + " </span>";
+      if (n.before) b += commentLink(n, "before") + " ";
       b += '<button class="move' + (n === selected2 ? " selected" : "") + '" data-node="' + n.id + '">' + esc(n.move.san) + n.nags.map(textNag).join("") + "</button>";
       if (n.marker) b += markerButton(n);
       const label = note?.(n);
       if (label) b += ' <span class="comment opening">' + esc(label) + "</span>";
-      if (n.after) b += ' <span class="comment">' + esc(n.after) + "</span>";
+      if (n.after) b += " " + commentLink(n, "after");
       b += " ";
       if (siblings)
         for (const v of n.parent.children.slice(1))
@@ -9920,7 +9925,7 @@
     let t = $("tree"), old = t.scrollTop;
     const treeFocused = t.contains(document.activeElement);
     const markerFocus = document.activeElement?.dataset.markerNode;
-    t.innerHTML = '<button class="move' + (root === selected ? " selected" : "") + '" data-node="' + root.id + '">Start</button>' + (root.marker ? markerButton(root) : "") + (root.after ? ' <span class="comment">' + esc(root.after) + "</span>" : "") + "<div>" + (root.children.length ? treeLine(root.children[0], selected, true, note) : '<span class="comment">Play a move to begin.</span>') + "</div>";
+    t.innerHTML = '<button class="move' + (root === selected ? " selected" : "") + '" data-node="' + root.id + '">Start</button>' + (root.marker ? markerButton(root) : "") + (root.after ? " " + commentLink(root, "after") : "") + "<div>" + (root.children.length ? treeLine(root.children[0], selected, true, note) : '<span class="comment">Play a move to begin.</span>') + "</div>";
     if (options.figurine) applyFigurineNotation(t);
     t.scrollTop = old;
     let cur = t.querySelector(".move.selected");
@@ -9933,11 +9938,21 @@
       if (a.top < b.top || a.bottom > b.bottom) t.scrollTop += a.top - b.top - 12;
     }
   }
+  function updateCommentIndicator(timing) {
+    const tab = $(timing + "-comment-tab");
+    const populated = Boolean(selected[timing].trim());
+    tab.classList.toggle("has-comment", populated);
+    tab.setAttribute(
+      "aria-label",
+      tab.textContent.trim() + (populated ? ", contains text" : "")
+    );
+  }
   function setCommentTab(mode) {
     const hasMove = Boolean(selected.parent);
     commentMode = mode === "before" && hasMove ? "before" : "after";
     $("before-comment-tab").disabled = !hasMove;
     for (const k of ["before", "after"]) {
+      updateCommentIndicator(k);
       const active = commentMode === k;
       const tab = $(k + "-comment-tab");
       tab.setAttribute("aria-selected", String(active));
@@ -10438,8 +10453,14 @@
       if (document.querySelector("dialog[open]")) alert(e.message);
     }
   }
+  $("tree").addEventListener("keydown", (event) => {
+    const link = event.target.closest("[data-comment-node]");
+    if (!link || !["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    link.click();
+  });
   document.addEventListener("click", (e) => {
-    let b = e.target.closest("button");
+    let b = e.target.closest("button, [data-comment-node]");
     if (!b) return;
     let a = b.dataset.action;
     if (a) {
@@ -10459,14 +10480,20 @@
         if ($("annotations").contains(b))
           document.querySelector('[data-action="add-nag"]').focus({ preventScroll: true });
       });
-    if (b.dataset.markerNode || b.dataset.node) {
+    if (b.dataset.markerNode || b.dataset.node || b.dataset.commentNode) {
       let n = null;
-      const id = Number(b.dataset.markerNode || b.dataset.node);
+      const id = Number(
+        b.dataset.markerNode || b.dataset.node || b.dataset.commentNode
+      );
       walk(root, (x) => {
         if (x.id === id) n = x;
       });
       if (n) {
         choose(n);
+        if (b.dataset.commentNode) {
+          setCommentTab(b.dataset.timing);
+          $(commentMode).focus();
+        }
         if (b.dataset.markerNode && n.marker) guarded(openDiagram);
       }
     }
@@ -10509,6 +10536,7 @@
         session = selected;
       }
       selected[k] = value;
+      updateCommentIndicator(k);
       previewValid = false;
       queueCommentRender();
       queueAutosave();

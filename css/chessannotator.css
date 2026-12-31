@@ -457,6 +457,26 @@ button.danger {
   font-style: italic;
   color: #b6c7d8;
 }
+/* Use the same colors in the move tree and on the comment tabs. */
+.left {
+  --comment-before: #ebc38f;
+  --comment-after: #b6c7d8;
+}
+.tree [data-comment-node] {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--comment-after);
+}
+.tree [data-timing="before"] {
+  color: var(--comment-before);
+}
+.tree [data-comment-node]:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tree .opening {
+  color: #8de2d2;
+}
 .left .tree button.marker {
   display: inline;
   background: transparent;
@@ -534,6 +554,21 @@ button.danger {
    exposing only one full-width comment editor at a time. */
 .comment-editor {
   min-width: 0;
+}
+.comment-tabs button::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+#before-comment-tab.has-comment::after {
+  background: var(--comment-before);
+}
+#after-comment-tab.has-comment::after {
+  background: var(--comment-after);
 }
 .comment-tabs {
   display: flex;

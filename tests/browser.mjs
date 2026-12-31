@@ -270,6 +270,42 @@ try {
       await action("annotated");
       return a.locator("#output-text").textContent();
     }
+    await load(
+      "1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Nxd4 5. Qxd4 c5 6. Qd3 Ne7 7. Nc3 b6 8. Be3 Nc6 9. O-O-O Be7 10. f4 O-O 11. Nd5 Bh4 12. g3 Bf6 13. g4 Bb7 14. Nxf6+ Qxf6 15. Qxd7 15... {Black is left with bad options.} Rab8 {After the rook move.} *",
+    );
+    const beforeLink = a.locator('#tree [data-timing="before"]');
+    const afterLink = a.locator('#tree [data-timing="after"]');
+    const color = (link) => link.evaluate((el) => getComputedStyle(el).color);
+    assert.notEqual(await color(beforeLink), await color(afterLink));
+    await beforeLink.click();
+    assert.equal(
+      await a.locator("#selected-label").textContent(),
+      "15... Rab8",
+    );
+    assert(await focused(a.locator("#before")));
+    assert.equal(
+      await a.locator("#before").inputValue(),
+      "Black is left with bad options.",
+    );
+    const dots = () => a.locator(".comment-tabs .has-comment").count();
+    assert.equal(await dots(), 2);
+    await a.locator("#before").fill("");
+    assert.equal(await dots(), 1);
+    await a.locator("#before").fill("Revised note");
+    assert.equal(await dots(), 2);
+    await beforeLink.filter({ hasText: "Revised note" }).waitFor();
+    await afterLink.press("Enter");
+    assert(await focused(a.locator("#after")));
+    assert.equal(
+      await a.locator("#after").inputValue(),
+      "After the rook move.",
+    );
+    await beforeLink.press("Space");
+    assert(await focused(a.locator("#before")));
+    await a.locator("#tree .move.selected").press("ArrowLeft");
+    assert.equal(await dots(), 0);
+    await afterLink.click();
+    assert.equal(await dots(), 2);
     const fenGame = (fen) =>
       '[Variant "From Position"]\n[SetUp "1"]\n[FEN "' + fen + '"]\n\n*';
     await load(fenGame("7k/P7/8/8/8/8/8/7K w - - 0 1"));
