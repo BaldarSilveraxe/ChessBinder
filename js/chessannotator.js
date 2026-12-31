@@ -4820,11 +4820,10 @@
     return parts;
   }
   function figurineIsBold(parent2) {
-    if (!parent2 || parent2.closest(".move-variation,.move-comment")) return false;
+    if (!parent2 || parent2.closest(".move-variation,.move-comment,.move-opening"))
+      return false;
     return Boolean(
-      parent2.closest(
-        ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th"
-      )
+      parent2.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
     );
   }
   function figurineIsItalic(parent2) {
@@ -5251,7 +5250,7 @@
     let d = markerData(n, marker || {});
     return Object.entries(d).map(([k, v]) => k + ": " + v).join("\n");
   }
-  function publishMoves(root2, tags2, options2, mark) {
+  function publishMoves(root2, tags2, options2, mark, onVariationDiagram) {
     let lines = [];
     const addComment = (text) => {
       if (text) lines.push(comment(text));
@@ -5275,6 +5274,7 @@
         const opening = options2.exportOpenings && openingNote(node3);
         if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] \u2014 "));
         addComment(node3.after);
+        if (!main && node3.marker) onVariationDiagram?.(node3);
         const alternatives = siblings ? node3.parent.children.slice(1) : [];
         for (const alternative of alternatives) {
           const start = lines.length;
@@ -5302,22 +5302,25 @@
   function markdownParts(root2, tags2, options2) {
     const parts = [];
     if (options2.includeHeader) parts.push({ type: "game", text: tagText(tags2) });
-    const remaining = publishMoves(root2, tags2, options2, (text, node3) => {
-      if (text) parts.push({ type: "moves", text });
-      parts.push({
-        type: "chess",
-        text: diagramBlock(node3),
-        data: markerData(node3)
-      });
-    });
+    const variationDiagrams = [];
+    const remaining = publishMoves(
+      root2,
+      tags2,
+      options2,
+      (text, node3) => {
+        if (text) parts.push({ type: "moves", text });
+        parts.push({
+          type: "chess",
+          text: diagramBlock(node3),
+          data: markerData(node3)
+        });
+      },
+      (node3) => variationDiagrams.push(node3)
+    );
     if (remaining) parts.push({ type: "moves", text: remaining });
-    let other = [];
-    walk(root2, (n) => {
-      if (n.marker && !mainline(n)) other.push(n);
-    });
-    if (other.length) {
+    if (variationDiagrams.length) {
       parts.push({ type: "heading", text: "Variation diagrams" });
-      for (const n of other) {
+      for (const n of variationDiagrams) {
         let data = markerData(n);
         data.caption = moveName(n) + " (variation) \u2014 " + data.caption;
         parts.push({

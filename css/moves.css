@@ -13,12 +13,9 @@
 .move-mainline {
   font-weight: bold;
 }
-.move-comment {
-  font-weight: normal;
-  font-style: italic;
-}
+.move-comment,
 .move-opening {
-  font-weight: bold;
+  font-weight: normal;
   font-style: italic;
 }
 .move-variation {
