@@ -183,7 +183,7 @@ try {
             el.textContent.slice(0, 5),
           ];
         });
-    assert.deepEqual(await openingStyle(a), ["italic", "700", "[A40]"]);
+    assert.deepEqual(await openingStyle(a), ["italic", "400", "[A40]"]);
     assert((await a.locator("#preview .move-quote").count()) > 0);
     await publish.uncheck();
     await optionsMenu.click();
@@ -382,7 +382,7 @@ try {
       .locator("#preview .move-comment")
       .filter({ hasText: "finished" })
       .waitFor();
-    assert.deepEqual(await openingStyle(m), ["italic", "700", "[B00]"]);
+    assert.deepEqual(await openingStyle(m), ["italic", "400", "[B00]"]);
     assert((await m.locator("#preview .page-column").count()) > 2);
     assert.equal(await m.locator(".sheet.overflowing").count(), 0);
     assert.equal(

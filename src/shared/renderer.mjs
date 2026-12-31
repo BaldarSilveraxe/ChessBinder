@@ -798,11 +798,10 @@ function figurineParts(text) {
 }
 // Match inline figurine weight to the surrounding notation, without altering board artwork.
 function figurineIsBold(parent) {
-  if (!parent || parent.closest(".move-variation,.move-comment")) return false;
+  if (!parent || parent.closest(".move-variation,.move-comment,.move-opening"))
+    return false;
   return Boolean(
-    parent.closest(
-      ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th",
-    ),
+    parent.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th"),
   );
 }
 function figurineIsItalic(parent) {

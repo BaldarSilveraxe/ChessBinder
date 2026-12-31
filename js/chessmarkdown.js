@@ -285,7 +285,7 @@
     "",
     "Mainline moves are bold. Enclose variations in parentheses or square brackets. Each starts a new indented line with a vertical rule. Nested lines indent further. The delimiters stay in the source.",
     "",
-    "Each brace comment starts a new italic line. Write an opening as `{[B00] \u2014 King's Pawn Game}` for a bold italic line. Older labels like `{B00 \u2014 King's Pawn Game}` work too. The enclosing curly braces are hidden in the preview and print output but retained in the Markdown source. Semicolon comments also use italics until the end of their line. Comments do not change the variation depth. Annotation codes in comments render in italic style. Blank lines provide paragraph spacing without closing the block.",
+    "Each brace comment starts a new italic line. Write an opening as `{[B00] \u2014 King's Pawn Game}` for a separate italic line. Older labels like `{B00 \u2014 King's Pawn Game}` work too. The enclosing curly braces are hidden in the preview and print output but retained in the Markdown source. Semicolon comments also use italics until the end of their line. Comments do not change the variation depth. Annotation codes in comments render in italic style. Blank lines provide paragraph spacing without closing the block.",
     "",
     "````markdown",
     "```moves",
@@ -1599,11 +1599,10 @@
     return parts;
   }
   function figurineIsBold(parent) {
-    if (!parent || parent.closest(".move-variation,.move-comment")) return false;
+    if (!parent || parent.closest(".move-variation,.move-comment,.move-opening"))
+      return false;
     return Boolean(
-      parent.closest(
-        ".move-mainline,.move-opening,strong,b,h1,h2,h3,h4,h5,h6,th"
-      )
+      parent.closest(".move-mainline,strong,b,h1,h2,h3,h4,h5,h6,th")
     );
   }
   function figurineIsItalic(parent) {

@@ -1,6 +1,6 @@
 import { openingNote } from "./openings.mjs";
 import { markerData } from "./markers.mjs";
-import { walk, mainline, moveName, movePrefix } from "./game-tree.mjs";
+import { moveName, movePrefix } from "./game-tree.mjs";
 import { tagText, comment } from "./pgn-serializer.mjs";
 function fence(kind, body) {
   let len = Math.max(
@@ -18,7 +18,7 @@ function diagramBlock(n, marker = n.marker) {
 }
 // Keep the source legible without changing the PGN serializer or stored notes.
 // Each branch has its own move-pairing state. A diagram also ends a pair.
-function publishMoves(root, tags, options, mark) {
+function publishMoves(root, tags, options, mark, onVariationDiagram) {
   let lines = [];
   const addComment = (text) => {
     if (text) lines.push(comment(text));
@@ -42,6 +42,9 @@ function publishMoves(root, tags, options, mark) {
       const opening = options.exportOpenings && openingNote(node);
       if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] — "));
       addComment(node.after);
+      // A side line is printed here, before its nested alternatives and
+      // before the parent line resumes. Collect its diagrams in that order.
+      if (!main && node.marker) onVariationDiagram?.(node);
       const alternatives = siblings ? node.parent.children.slice(1) : [];
       for (const alternative of alternatives) {
         const start = lines.length;
@@ -71,22 +74,25 @@ function publishMoves(root, tags, options, mark) {
 function markdownParts(root, tags, options) {
   const parts = [];
   if (options.includeHeader) parts.push({ type: "game", text: tagText(tags) });
-  const remaining = publishMoves(root, tags, options, (text, node) => {
-    if (text) parts.push({ type: "moves", text });
-    parts.push({
-      type: "chess",
-      text: diagramBlock(node),
-      data: markerData(node),
-    });
-  });
+  const variationDiagrams = [];
+  const remaining = publishMoves(
+    root,
+    tags,
+    options,
+    (text, node) => {
+      if (text) parts.push({ type: "moves", text });
+      parts.push({
+        type: "chess",
+        text: diagramBlock(node),
+        data: markerData(node),
+      });
+    },
+    (node) => variationDiagrams.push(node),
+  );
   if (remaining) parts.push({ type: "moves", text: remaining });
-  let other = [];
-  walk(root, (n) => {
-    if (n.marker && !mainline(n)) other.push(n);
-  });
-  if (other.length) {
+  if (variationDiagrams.length) {
     parts.push({ type: "heading", text: "Variation diagrams" });
-    for (const n of other) {
+    for (const n of variationDiagrams) {
       let data = markerData(n);
       data.caption = moveName(n) + " (variation) — " + data.caption;
       parts.push({
