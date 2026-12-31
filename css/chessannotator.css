@@ -470,10 +470,6 @@ button.danger {
 .tree [data-timing="before"] {
   color: var(--comment-before);
 }
-.tree [data-comment-node]:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .tree .opening {
   color: #8de2d2;
 }
@@ -1165,6 +1161,7 @@ dialog pre {
   outline-offset: -4px;
   z-index: 1;
 }
+.tree [data-comment-node]:focus-visible,
 .tree button:focus-visible {
   outline: 2px solid #ffda81;
   outline-offset: 1px;
