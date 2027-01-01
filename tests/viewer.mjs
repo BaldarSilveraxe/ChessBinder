@@ -21,7 +21,8 @@ export async function testViewer(browser, origin) {
     };
     const click = (s) => p.locator(s).first().click();
     const paste = async (text) => {
-      await click("#paste");
+      await click("#fileMenu summary");
+      await click("#fileMenu #paste");
       await p.fill("#source", text);
       await click("#load");
       await p.locator("#importer").waitFor({ state: "hidden" });

@@ -9161,7 +9161,6 @@
   if (offline || self !== top) $("home").removeAttribute("href");
   if (self !== top) {
     document.body.classList.add("embedded");
-    $("paste").textContent = "Paste";
     document.querySelector('a[href="about.html"]').href = "index.html#about";
     if (offline)
       document.querySelector('a[href="index.html#about"]').onclick = (e) => {
@@ -9334,10 +9333,6 @@
       restoring = false;
     }
   };
-  $("pasteMenu").onclick = () => {
-    menu.open = false;
-    $("paste").click();
-  };
   $("loadExample").onclick = async () => {
     menu.open = false;
     await read(EXAMPLE, true);
@@ -9359,6 +9354,7 @@
     }
   };
   $("paste").onclick = () => {
+    menu.open = false;
     $("error").textContent = "";
     $("importer").showModal();
     $("source").focus();
@@ -9598,7 +9594,7 @@
     navigate(end, false);
   };
   document.addEventListener("keydown", (e) => {
-    if (!current || restoring) return;
+    if (!current || restoring || menu.open) return;
     if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]") || e.target.closest("select,input,textarea"))
       return;
     const action = {

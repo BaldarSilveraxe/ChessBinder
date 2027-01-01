@@ -11,25 +11,24 @@
   <body>
     <header>
       <strong><a id="home" href="index.html#viewer">♞ ChessViewer</a></strong>
-      <details class="file-menu" id="fileMenu">
+      <nav aria-label="Application menus">
+        <details class="file-menu" id="fileMenu">
           <summary>File</summary>
           <div class="file-panel">
             <span class="file-group">Open</span>
             <button type="button" id="open" data-ext=".cbpgn">Open Study</button>
             <span class="file-group">Import</span>
             <button type="button" id="importPgn" data-ext=".pgn">Import PGN</button>
-            <button type="button" id="pasteMenu">Paste PGN</button>
+            <button type="button" id="paste">Paste PGN</button>
             <span class="file-group">Other</span>
             <button type="button" id="loadExample">Load Example</button>
             <button type="button" id="clearSession">Clear Session</button>
           </div>
         </details>
-      <input hidden id="file" type="file" accept=".cbpgn,.md,.json" /><button
-        id="paste"
-      >
-        Paste PGN</button
-      ><button id="options">Options</button
-      ><button id="full" title="Fullscreen" aria-label="Fullscreen">
+        <input hidden id="file" type="file" accept=".cbpgn,.md,.json" />
+        <button id="options" aria-haspopup="dialog">Options</button>
+      </nav>
+      <button id="full" title="Fullscreen" aria-label="Fullscreen">
         <svg
           width="15"
           height="15"

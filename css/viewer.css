@@ -31,15 +31,18 @@ footer,
   flex-wrap: wrap;
 }
 header {
-  background: var(--ink);
-  color: white;
-  padding: 10px 4vw;
+  position: relative;
+  z-index: 10;
+  background: #142338;
+  color: #f9fcff;
+  border-bottom: 2px solid #2ac4a9;
+  gap: 22px;
+  padding: 7px 18px;
 }
 strong {
   font:
     bold 24px Georgia,
     serif;
-  margin-right: auto;
 }
 button,
 select,
@@ -266,7 +269,7 @@ p {
   margin: 6px 5px;
   color: #435563;
 }
-details {
+main details {
   margin: 13px 0;
   padding: 7px 6px 7px 16px;
   border-left: 3px solid #98bcb0;
@@ -274,14 +277,14 @@ details {
   border-radius: 0 8px 8px 0;
   font-size: 18px;
 }
-details details {
+main details details {
   background: #e7eee8;
   margin: 5px 0;
 }
-details .move {
+main details .move {
   font-weight: 400;
 }
-summary,
+main summary,
 .ref {
   font: 600 13px/1.8 system-ui;
   color: #24675f;
@@ -429,12 +432,12 @@ figcaption {
   }
 }
 
-details[open] > summary {
+main details[open] > summary {
   float: left;
   padding: 4px 5px;
   min-width: 24px;
 }
-details[open] > summary span {
+main details[open] > summary span {
   display: none;
 }
 .resume {
@@ -530,20 +533,47 @@ button.resume.pending {
 }
 
 .embedded header {
-  padding: 4px 3vw;
-  gap: 6px;
-  justify-content: flex-end;
-  background: #fffefa;
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink);
+  padding-block: 3px;
 }
 .embedded header strong {
   display: none;
 }
-.embedded header button {
-  padding: 4px 10px;
-  font-size: 13px;
-  border-color: var(--rule);
+header nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#full {
+  margin-left: auto;
+  padding: 9px;
+  border: 0;
+}
+#fileMenu {
+  position: relative;
+}
+#fileMenu summary,
+#options {
+  list-style: none;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  padding: 9px 11px;
+  font: 600 13px/1.3 system-ui, sans-serif;
+}
+#fileMenu summary::-webkit-details-marker {
+  display: none;
+}
+#fileMenu summary::after {
+  content: " ▾";
+  color: #b8cbd7;
+}
+#fileMenu[open] summary,
+#fileMenu summary:hover,
+#options:hover,
+#full:hover {
+  background: #29435a;
+  color: white;
 }
 @media (min-width: 821px) {
   .embedded main {
@@ -555,21 +585,6 @@ button.resume.pending {
   .embedded article {
     height: max(500px, 100dvh - 70px);
   }
-}
-#fileMenu {
-  position: relative;
-}
-#fileMenu summary {
-  background: var(--teal);
-  color: white;
-  padding: 7px 12px;
-  border-radius: 7px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.embedded #fileMenu summary {
-  padding: 5px 10px;
-  font-size: 13px;
 }
 #storageWarning {
   color: #933d18;
