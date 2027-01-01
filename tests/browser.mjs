@@ -379,6 +379,38 @@ try {
     await a.locator("#after").fill("Edited");
     await action("annotated");
     assert.match(await a.locator("#output-text").textContent(), /Edited .*%clk.*%cal.*%csl/);
+    await load("1. e4 1-0");
+    const toggleResult = async () => {
+      await a.locator('[data-action="add-nag"]').click();
+      await a.locator("#result-toggle").click();
+    };
+    await action("last");
+    assert.equal(await a.locator("#tree .game-end").innerText(), "1–0");
+    assert.equal(await a.locator("#tree .continuation").count(), 0);
+    await square("e7").click();
+    await square("e5").click();
+    assert.match(await a.locator("#tree .continuation").innerText(), /Had the game continued…/);
+    assert.match(await a.locator("#selected-label").innerText(), /Continuation/);
+    for (const mode of ["annotated","raw"]) {
+      await action(mode);
+      assert.doesNotMatch(await a.locator("#output-text").textContent(), /e5/);
+    }
+    await action("headers");
+    const tagsText = a.locator("#headers-text");
+    await tagsText.fill((await tagsText.inputValue()).replace("1-0","1/2-1/2"));
+    await action("apply-headers");
+    assert.equal(await a.locator("#tree .game-end").innerText(), "½–½");
+    await action("preview");
+    assert.match(await a.locator("#preview").innerText(), /Had the game continued…/);
+    await action("prev");
+    await toggleResult();
+    await action("annotated");
+    assert.match(await a.locator("#output-text").textContent(), /e4 e5 1\/2-1\/2/);
+    await action("undo");
+    assert.equal(await a.locator("#tree .continuation").count(), 1);
+    await toggleResult();
+    await toggleResult();
+    assert.equal(await a.locator("#tree .continuation").count(), 1);
     const exported = await load(game);
     for (const tok of ["Player A", "$1", "Plan", "[%clk", "c5", "Bf4"])
       assert(exported.includes(tok));
@@ -455,7 +487,7 @@ try {
     );
     assert(await md.evaluate(() => !ChessMarkdown.runTests));
     assert.deepEqual(
-      await a.locator("#annotations button").allTextContents(),
+      await a.locator("#annotations button:not(#result-toggle)").allTextContents(),
       await m.locator("#annotations button").allTextContents(),
     );
     for (const frame of [a, m]) {

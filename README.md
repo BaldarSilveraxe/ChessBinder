@@ -52,6 +52,14 @@ Save important games and drafts to files. Autosave uses browser storage shared b
 
 In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged starter lesson or built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
 
+## Had the game continued…
+
+ChessAnnotator automatically marks the last mainline move when importing a completed game. Select a mainline move and choose **Annotations → Result** to set or move the marker. Choose it again on the marked move to remove it. Edit the outcome in **File → Edit game headers**. An unfinished game displays `*`.
+
+Play on from the marked position to add analysis. The heading appears only when there are further moves. Continue annotating, adding diagrams or exploring alternatives as usual. In ChessViewer, End stops at the result when approaching from the played game. Step forward to enter the continuation.
+
+Save **ChessPGNMarkdown** to keep everything together. Both raw and annotated PGN stop at the result, including the PGN block inside a project. The project stores the continuation separately with its starting FEN. ChessMarkdown and print include it as an indented line with variation diagram references. Removing the marker makes those moves part of PGN again. Use version 1.2.0 or newer to edit projects containing continuations.
+
 ## Critical move review
 
 Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.

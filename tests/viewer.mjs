@@ -99,6 +99,20 @@ export async function testViewer(browser, origin) {
     await click("#prev");
     await click("#next");
     assert(!requests.some((s) => s.includes("stockfish")));
+    const postgame = parsePGN("1. e4 e5 (1... c5) 2. Nf3 *");
+    postgame.tags.Result = "1-0";
+    postgame.root.children[0].resultEnd = true;
+    await paste(projectMarkdown(projectData({ ...postgame, selected: postgame.root })));
+    assert.equal(await p.innerText("#book .game-end"), "1–0");
+    assert.match(await p.innerText("#book .continuation"), /Had the game continued…/);
+    await click("#last");
+    await at("1. e4");
+    await click("#next");
+    await at("1... e5 · Continuation");
+    await reload();
+    await at("1... e5 · Continuation");
+    await click("#prev");
+    await at("1. e4");
     const london = parsePGN("1. d4 d5 2. Bf4 Nf6 3. Nf3 *");
     const project = showOpenings => projectMarkdown(projectData({
       ...london, selected: london.root, options: { showOpenings, exportOpenings: !showOpenings },

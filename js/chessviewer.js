@@ -3611,6 +3611,23 @@
     });
     return a;
   }
+  function markedResult(root) {
+    for (let n = root.children[0]; n; n = n.children[0])
+      if (n.resultEnd) return n;
+    return null;
+  }
+  function isContinuation(node3) {
+    for (let n = node3.parent; n; n = n.parent) if (n.resultEnd) return true;
+    return false;
+  }
+  function outcome(result) {
+    return { "1-0": "1\u20130", "0-1": "0\u20131", "1/2-1/2": "\xBD\u2013\xBD" }[result] || "*";
+  }
+  var continuationTitle = "Had the game continued\u2026";
+  function lastFrom(n) {
+    while (n.children.length) n = n.children[0];
+    return n;
+  }
 
   // src/pgn-parser.mjs
   function combine(a, b) {
@@ -3806,6 +3823,8 @@
       newTags.SetUp = "1";
       newTags.FEN = thisRoot.fen;
     }
+    if (newTags.Result !== "*" && thisRoot.children.length)
+      lastFrom(thisRoot).resultEnd = true;
     return { root: thisRoot, tags: newTags };
   }
   function splitPGNCollection(input, maxLength = 5e6) {
@@ -3949,6 +3968,7 @@
       if (withSiblings)
         for (const sibling of n.parent.children.slice(1))
           parts.push("(" + branchText(sibling, false, null, note) + ")");
+      if (n.resultEnd) break;
       prev = n;
       n = n.children[0];
       withSiblings = true;
@@ -8435,11 +8455,37 @@
   }
 
   // src/project.mjs
+  function resultData(root) {
+    const end = markedResult(root);
+    if (!end) return { resultMarked: false };
+    const first = end.children[0];
+    return first ? {
+      resultMarked: true,
+      continuation: { fen: end.fen, moves: branchText(first) }
+    } : { resultMarked: true };
+  }
+  function restoreResult(root, meta) {
+    const end = lastFrom(root);
+    if (meta.resultMarked === false) delete end.resultEnd;
+    if (meta.resultMarked === true && end !== root) end.resultEnd = true;
+    const extra = meta.continuation;
+    if (extra === void 0) return;
+    if (!end.resultEnd || end.fen !== extra?.fen || typeof extra.moves !== "string")
+      throw Error("Continuation does not match the final played position.");
+    const tail = parsePGN(
+      '[SetUp "1"]\n[FEN "' + end.fen + '"]\n\n' + extra.moves + " *"
+    );
+    if (!tail.root.children.length || tail.root.after)
+      throw Error("Invalid continuation moves.");
+    end.children = tail.root.children;
+    for (const child of end.children) child.parent = end;
+  }
   function projectData({ root, tags, selected, orientation, options, filename }) {
     return {
       format: "ChessBinderPGN",
       version: 1,
       pgn: annotatedPGN(root, tags),
+      ...resultData(root),
       markers: markerList(root),
       selected: key(selected),
       orientation,
@@ -8484,6 +8530,7 @@
     if (!data || data.format !== "ChessBinderPGN" || data.version !== 1 || typeof data.pgn !== "string" || !Array.isArray(data.markers))
       throw Error("Invalid ChessBinder project format.");
     let p = parsePGN(data.pgn);
+    restoreResult(p.root, data);
     let lost = attachMarkers(data.markers, p.root);
     if (lost) throw Error(lost + " project diagram marker(s) cannot be matched.");
     return p;
@@ -8508,6 +8555,7 @@
         const meta = data.games[i];
         if (!meta || !Array.isArray(meta.markers))
           throw Error("Invalid game metadata.");
+        restoreResult(p.root, meta);
         const lost = attachMarkers(meta.markers, p.root);
         if (lost) throw Error(lost + " diagram marker(s) cannot be matched.");
         return gameState(p, meta);
@@ -9278,6 +9326,7 @@
         html += '<button class="move" id="m' + n.id + '" data-node="' + n.id + '">' + esc(
           pair && (opts.hide || !visibleComment(n.before)) ? n.move.san : moveName(n)
         ) + (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) + '</button><span class="diamond" hidden>\u25C7</span>';
+      if (n.resultEnd) html += ' <strong class="game-end">' + outcome(game.tags.Result) + "</strong>";
       if (side && !n.children.length) {
         const target = resumeAt(n);
         const label2 = esc("Return to " + moveName(target));
@@ -9302,6 +9351,9 @@
           for (const alt of n.parent.children.slice(1)) {
             html += '<details open><summary aria-label="Toggle variation"><span>' + esc(moveName(alt)) + "</span></summary>" + line(alt, true) + "</details>";
           }
+        if (n.resultEnd && n.children.length) {
+          return html + '<section class="continuation"><strong>' + continuationTitle + "</strong><br>" + line(n.children[0]) + "</section>";
+        }
         first = false;
       }
       return html;
@@ -9421,6 +9473,7 @@
       black,
       opts
     );
+    if (isContinuation(n)) $("caption").textContent += " \xB7 Continuation";
     $("bar").classList.toggle("flipped", black);
     if (!$("bar").hidden) $("bar").setAttribute("aria-busy", "true");
     review?.run();
@@ -9481,7 +9534,7 @@
   };
   $("last").onclick = () => {
     let end = current;
-    while (end.children.length) {
+    while (end.children.length && (!end.resultEnd || end === current)) {
       trail.push(end);
       end = end.children[0];
     }

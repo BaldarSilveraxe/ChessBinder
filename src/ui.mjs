@@ -31,6 +31,7 @@ import {
   turnCaption,
   walk,
   mainline,
+  markedResult, isContinuation, outcome,
   lastFrom,
 } from "./game-tree.mjs";
 import {
@@ -553,7 +554,7 @@ function renderTree() {
     (root.after ? " " + commentLink(root, "after") : "") +
     "<div>" +
     (root.children.length
-      ? treeLine(root.children[0], selected, true, note)
+      ? treeLine(root.children[0], selected, true, note, tags.Result)
       : '<span class="comment">Play a move to begin.</span>') +
     "</div>";
   if (options.figurine) applyFigurineNotation(t);
@@ -597,7 +598,13 @@ function setCommentTab(mode) {
 function renderSelection() {
   renderBoard();
   renderTree();
-  $("selected-label").textContent = moveName(selected);
+  $("selected-label").textContent = moveName(selected) + (isContinuation(selected) ? " · Continuation" : "");
+  const resultButton = $("result-toggle");
+  resultButton.disabled = !selected.parent || !mainline(selected);
+  resultButton.classList.toggle("active", !!selected.resultEnd);
+  resultButton.setAttribute("aria-pressed", String(!!selected.resultEnd));
+  resultButton.title = resultButton.disabled ? "Select a mainline move" :
+    (selected.resultEnd ? "Remove result marker" : "Mark last played move") + " (" + outcome(tags.Result) + ")";
   $("before").value = visibleComment(selected.before);
   $("before").disabled = !selected.parent;
   $("after").value = visibleComment(selected.after);
@@ -811,6 +818,11 @@ function initNags() {
       )
       .join("");
   fill($("annotations"));
+  const toggle = document.createElement("button");
+  toggle.id = "result-toggle";
+  toggle.dataset.action = "toggle-result";
+  toggle.textContent = "Result";
+  $("annotations").querySelector(".annotation-group").before(toggle);
 }
 function openDiagram() {
   diagramNode = selected;
@@ -1023,9 +1035,26 @@ function action(a) {
       return stepHistory(undo, redo);
     case "redo":
       return stepHistory(redo, undo);
+    case "toggle-result": {
+      $("annotations").hidePopover();
+      if (!selected.parent || !mainline(selected)) return;
+      const old = markedResult(root);
+      beginChange();
+      if (old) delete old.resultEnd;
+      if (old !== selected) selected.resultEnd = true;
+      changed(selected.resultEnd ? "Result marked. Subsequent moves are analysis only." : "Result marker removed. All moves are included in PGN.");
+      document.querySelector('[data-action="add-nag"]').focus({preventScroll:true});
+      break;
+    }
     case "promote": {
       if (!selected.parent) return;
-      beginChange();
+      const end = markedResult(root);
+      if (end && !isContinuation(selected) && !mainline(selected)) {
+        if (end.children.length) throw Error("Move or remove the Result marker before replacing the played line.");
+        beginChange();
+        delete end.resultEnd;
+        lastFrom(selected).resultEnd = true;
+      } else beginChange();
       let n = selected;
       while (n.parent) {
         let arr = n.parent.children;

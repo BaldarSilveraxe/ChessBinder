@@ -8,7 +8,7 @@ import {
   projectData,
 } from "./project.mjs";
 import { openSession } from "./viewer-session.mjs";
-import { key, findKey, moveName, turnCaption } from "./game-tree.mjs";
+import { key, findKey, moveName, turnCaption, outcome, continuationTitle, isContinuation } from "./game-tree.mjs";
 import { displayMarker } from "./markers.mjs";
 import { openingNote } from "./openings.mjs";
 import {
@@ -268,6 +268,7 @@ function notation() {
         ) +
         (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) +
         '</button><span class="diamond" hidden>◇</span>';
+    if (n.resultEnd) html += ' <strong class="game-end">' + outcome(game.tags.Result) + '</strong>';
     if (side && !n.children.length) {
       const target = resumeAt(n);
       const label = esc("Return to " + moveName(target));
@@ -316,6 +317,10 @@ function notation() {
             line(alt, true) +
             "</details>";
         }
+      if (n.resultEnd && n.children.length) {
+        return html + '<section class="continuation"><strong>' + continuationTitle +
+          '</strong><br>' + line(n.children[0]) + '</section>';
+      }
       first = false;
     }
     return html;
@@ -445,6 +450,7 @@ function navigate(n, animate = true) {
     black,
     opts,
   );
+  if (isContinuation(n)) $("caption").textContent += " · Continuation";
   $("bar").classList.toggle("flipped", black);
   if (!$("bar").hidden) $("bar").setAttribute("aria-busy", "true");
   review?.run();
@@ -518,7 +524,7 @@ $("next").onclick = () => {
 };
 $("last").onclick = () => {
   let end = current;
-  while (end.children.length) {
+  while (end.children.length && (!end.resultEnd || end === current)) {
     trail.push(end);
     end = end.children[0];
   }

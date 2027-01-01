@@ -7,7 +7,7 @@ import {
   PUNCT,
   UNICODE,
 } from "./constants.mjs";
-import { node } from "./game-tree.mjs";
+import { node, lastFrom } from "./game-tree.mjs";
 function combine(a, b) {
   return a ? a + "\n" + b : b;
 }
@@ -220,6 +220,8 @@ function parsePGN(input) {
     newTags.SetUp = "1";
     newTags.FEN = thisRoot.fen;
   }
+  if (newTags.Result !== "*" && thisRoot.children.length)
+    lastFrom(thisRoot).resultEnd = true;
   return { root: thisRoot, tags: newTags };
 }
 

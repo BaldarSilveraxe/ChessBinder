@@ -50,6 +50,7 @@ function branchText(n, withSiblings = true, prev = null, note) {
     if (withSiblings)
       for (const sibling of n.parent.children.slice(1))
         parts.push("(" + branchText(sibling, false, null, note) + ")");
+    if (n.resultEnd) break;
     prev = n;
     n = n.children[0];
     withSiblings = true;
@@ -76,6 +77,7 @@ function rawPGN(root, tags) {
     let turn = n.parent.fen.split(" ")[1];
     if (turn === "w" || !prev) line.push(movePrefix(n));
     line.push(n.move.san);
+    if (n.resultEnd) break;
     prev = n;
     n = n.children[0];
   }

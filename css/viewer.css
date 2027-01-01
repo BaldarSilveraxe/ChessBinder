@@ -231,6 +231,13 @@ h2 {
     italic 17px Georgia,
     serif;
 }
+#book .continuation {
+  margin: 12px 0;
+  border-left: 3px solid var(--teal);
+  padding-left: 14px;
+}
+#book .continuation > strong { color: var(--teal); font-size: 17px; }
+#book .continuation .move { font-weight: normal; }
 #book .opening-note {
   color: var(--teal);
   font: italic 17px/1.4 Georgia, serif;
