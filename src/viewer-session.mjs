@@ -8,7 +8,9 @@ export async function openSession(warn) {
     request.onerror = () => reject(request.error);
   });
   db.onversionchange = () => db.close();
-  let id;
+  const key = "chessViewer.bookmark.v1";
+  const example = "example";
+  let id = example;
   function transaction(mode, action) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction("session", mode);
@@ -19,40 +21,55 @@ export async function openSession(warn) {
   }
   return {
     async restore() {
-      let source, bookmark;
+      let request;
       await transaction("readonly", (store) => {
-        source = store.get("source");
-        bookmark = store.get("bookmark");
+        request = store.get("source");
       });
-      id = bookmark.result?.id;
-      return { source: source.result, bookmark: bookmark.result };
+      const source = request.result;
+      id = source?.id ?? example;
+      let bookmark;
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved?.id === id) bookmark = saved;
+      } catch {
+        warn();
+      }
+      return { source, bookmark };
     },
-    replace(source, bookmark) {
-      id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      transaction("readwrite", (store) => {
-        store.put(source, "source");
-        store.put({ ...bookmark, id }, "bookmark");
-      }).catch(warn);
+    async replace(text) {
+      const next = crypto.getRandomValues(new Uint32Array(4)).join("-");
+      // Commit the collection before exposing it to the reader. Reloading
+      // immediately after import must never reopen the previous collection.
+      try {
+        await transaction("readwrite", (store) =>
+          store.put({ id: next, text }, "source"),
+        );
+        id = next;
+        localStorage.setItem(key, JSON.stringify({ id }));
+      } catch {
+        id = null;
+        warn();
+      }
     },
     save(bookmark) {
+      // A small synchronous bookmark survives reload even in the same task.
       if (!id) return;
-      const expected = id;
-      transaction("readwrite", (store) => {
-        const read = store.get("bookmark");
-        read.onsuccess = () => {
-          // A second tab may have loaded a different game or cleared it.
-          if (read.result?.id === expected)
-            store.put({ ...bookmark, id: expected }, "bookmark");
-          else if (id === expected) {
-            id = null;
-            warn();
-          }
-        };
-      }).catch(warn);
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if ((saved?.id ?? example) !== id) {
+          id = null;
+          warn();
+          return;
+        }
+        localStorage.setItem(key, JSON.stringify({ ...bookmark, id }));
+      } catch {
+        warn();
+      }
     },
-    clear() {
-      id = null;
-      return transaction("readwrite", (store) => store.clear());
+    async clear() {
+      await transaction("readwrite", (store) => store.clear());
+      id = example;
+      localStorage.removeItem(key);
     },
   };
 }

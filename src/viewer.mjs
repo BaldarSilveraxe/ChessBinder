@@ -92,11 +92,9 @@ function names(g) {
   return player(g, "White") + " — " + player(g, "Black");
 }
 let session,
-  sourceRecord,
   positions = {},
   activeIndex,
-  restoring = false,
-  hasRecord = false;
+  restoring = false;
 function storageWarning() {
   $("storageWarning").hidden = false;
   $("storageWarning").textContent =
@@ -109,14 +107,9 @@ function remember() {
     black,
     closed: game.closed || [],
   };
-  const bookmark = { activeIndex, positions };
-  if (hasRecord) session?.save(bookmark);
-  else if (session) {
-    session.replace(sourceRecord, bookmark);
-    hasRecord = true;
-  }
+  session?.save({ activeIndex, positions });
 }
-function read(text, example = false, bookmark = null) {
+async function read(text, example = false, bookmark = null) {
   const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
   if (text.length > (project ? 20000000 : 5000000))
     throw Error("File too large.");
@@ -124,8 +117,14 @@ function read(text, example = false, bookmark = null) {
     ? validateCollection(parseProjectMarkdown(text))
     : { games: parsePGNCollection(text), activeGame: 0 };
   if (!collection.games.length) throw Error("No games found.");
-  sourceRecord = { text, example };
-  hasRecord = !!bookmark;
+  if (!restoring && session) {
+    document.body.inert = true;
+    try {
+      await session.replace(text);
+    } finally {
+      document.body.inert = false;
+    }
+  }
   positions = bookmark?.positions || {};
   games = collection.games;
   if (example) {
@@ -196,7 +195,7 @@ $("clearSession").onclick = async () => {
   $("source").value = "";
   restoring = true;
   try {
-    read(EXAMPLE, true);
+    await read(EXAMPLE, true);
   } finally {
     restoring = false;
   }
@@ -211,7 +210,7 @@ $("file").onchange = async (e) => {
   if (!f) return;
   try {
     if (f.size > 20000000) throw Error("File exceeds 20 MB.");
-    read(await f.text());
+    await read(await f.text());
   } catch (err) {
     alert(err.message);
   }
@@ -221,9 +220,9 @@ $("paste").onclick = () => {
   $("importer").showModal();
   $("source").focus();
 };
-$("load").onclick = () => {
+$("load").onclick = async () => {
   try {
-    read($("source").value);
+    await read($("source").value);
     $("importer").close();
     $("source").value = "";
   } catch (err) {
@@ -587,14 +586,12 @@ async function initialize() {
   try {
     session = await openSession(storageWarning);
     const saved = await session.restore();
-    if (saved.source && saved.bookmark)
-      read(saved.source.text, saved.source.example, saved.bookmark);
-    else read(EXAMPLE, true);
+    await read(saved.source?.text ?? EXAMPLE, !saved.source, saved.bookmark);
   } catch {
     $("storageWarning").hidden = false;
     $("storageWarning").textContent =
       "Session unavailable. Keep a copy of your game.";
-    read(EXAMPLE, true);
+    await read(EXAMPLE, true);
   } finally {
     restoring = false;
     document.body.inert = false;

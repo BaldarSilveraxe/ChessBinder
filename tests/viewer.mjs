@@ -24,9 +24,12 @@ export async function testViewer(browser, origin) {
       await click("#paste");
       await p.fill("#source", text);
       await click("#load");
+      await p.locator("#importer").waitFor({ state: "hidden" });
       assert.equal(await p.innerText("#error"), "");
     };
     await p.keyboard.press("ArrowRight");
+    assert.equal(await p.innerText("#caption"), "1. d4");
+    await reload();
     assert.equal(await p.innerText("#caption"), "1. d4");
     await click("#book > .move:nth-of-type(3)");
     await p.waitForSelector(".badge");
@@ -139,7 +142,11 @@ export async function testViewer(browser, origin) {
     await click("details .move");
     await click("#flip");
     await p.locator("#book summary").last().click();
-    await p.waitForTimeout(100);
+    await p.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem("chessViewer.bookmark.v1")).positions[1]
+          .closed.length === 1,
+    );
     await reload();
     assert.equal(
       await p.locator("#games").evaluate((el) => el.selectedIndex),

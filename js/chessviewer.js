@@ -8527,7 +8527,9 @@
       request.onerror = () => reject(request.error);
     });
     db.onversionchange = () => db.close();
-    let id;
+    const key2 = "chessViewer.bookmark.v1";
+    const example = "example";
+    let id = example;
     function transaction(mode, action) {
       return new Promise((resolve, reject) => {
         const tx = db.transaction("session", mode);
@@ -8538,39 +8540,53 @@
     }
     return {
       async restore() {
-        let source, bookmark;
+        let request;
         await transaction("readonly", (store) => {
-          source = store.get("source");
-          bookmark = store.get("bookmark");
+          request = store.get("source");
         });
-        id = bookmark.result?.id;
-        return { source: source.result, bookmark: bookmark.result };
+        const source = request.result;
+        id = source?.id ?? example;
+        let bookmark;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key2));
+          if (saved?.id === id) bookmark = saved;
+        } catch {
+          warn();
+        }
+        return { source, bookmark };
       },
-      replace(source, bookmark) {
-        id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-        transaction("readwrite", (store) => {
-          store.put(source, "source");
-          store.put({ ...bookmark, id }, "bookmark");
-        }).catch(warn);
+      async replace(text) {
+        const next = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        try {
+          await transaction(
+            "readwrite",
+            (store) => store.put({ id: next, text }, "source")
+          );
+          id = next;
+          localStorage.setItem(key2, JSON.stringify({ id }));
+        } catch {
+          id = null;
+          warn();
+        }
       },
       save(bookmark) {
         if (!id) return;
-        const expected = id;
-        transaction("readwrite", (store) => {
-          const read2 = store.get("bookmark");
-          read2.onsuccess = () => {
-            if (read2.result?.id === expected)
-              store.put({ ...bookmark, id: expected }, "bookmark");
-            else if (id === expected) {
-              id = null;
-              warn();
-            }
-          };
-        }).catch(warn);
+        try {
+          const saved = JSON.parse(localStorage.getItem(key2));
+          if ((saved?.id ?? example) !== id) {
+            id = null;
+            warn();
+            return;
+          }
+          localStorage.setItem(key2, JSON.stringify({ ...bookmark, id }));
+        } catch {
+          warn();
+        }
       },
-      clear() {
-        id = null;
-        return transaction("readwrite", (store) => store.clear());
+      async clear() {
+        await transaction("readwrite", (store) => store.clear());
+        id = example;
+        localStorage.removeItem(key2);
       }
     };
   }
@@ -9023,11 +9039,9 @@
     return player(g, "White") + " \u2014 " + player(g, "Black");
   }
   var session;
-  var sourceRecord;
   var positions = {};
   var activeIndex;
   var restoring = false;
-  var hasRecord = false;
   function storageWarning() {
     $("storageWarning").hidden = false;
     $("storageWarning").textContent = "Session could not be saved. Keep a copy of your game.";
@@ -9039,21 +9053,22 @@
       black,
       closed: game.closed || []
     };
-    const bookmark = { activeIndex, positions };
-    if (hasRecord) session?.save(bookmark);
-    else if (session) {
-      session.replace(sourceRecord, bookmark);
-      hasRecord = true;
-    }
+    session?.save({ activeIndex, positions });
   }
-  function read(text, example = false, bookmark = null) {
+  async function read(text, example = false, bookmark = null) {
     const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
     if (text.length > (project ? 2e7 : 5e6))
       throw Error("File too large.");
     const collection = project ? validateCollection(parseProjectMarkdown(text)) : { games: parsePGNCollection(text), activeGame: 0 };
     if (!collection.games.length) throw Error("No games found.");
-    sourceRecord = { text, example };
-    hasRecord = !!bookmark;
+    if (!restoring && session) {
+      document.body.inert = true;
+      try {
+        await session.replace(text);
+      } finally {
+        document.body.inert = false;
+      }
+    }
     positions = bookmark?.positions || {};
     games = collection.games;
     if (example) {
@@ -9119,7 +9134,7 @@
     $("source").value = "";
     restoring = true;
     try {
-      read(EXAMPLE, true);
+      await read(EXAMPLE, true);
     } finally {
       restoring = false;
     }
@@ -9134,7 +9149,7 @@
     if (!f) return;
     try {
       if (f.size > 2e7) throw Error("File exceeds 20 MB.");
-      read(await f.text());
+      await read(await f.text());
     } catch (err) {
       alert(err.message);
     }
@@ -9144,9 +9159,9 @@
     $("importer").showModal();
     $("source").focus();
   };
-  $("load").onclick = () => {
+  $("load").onclick = async () => {
     try {
-      read($("source").value);
+      await read($("source").value);
       $("importer").close();
       $("source").value = "";
     } catch (err) {
@@ -9439,13 +9454,11 @@
     try {
       session = await openSession(storageWarning);
       const saved = await session.restore();
-      if (saved.source && saved.bookmark)
-        read(saved.source.text, saved.source.example, saved.bookmark);
-      else read(EXAMPLE, true);
+      await read(saved.source?.text ?? EXAMPLE, !saved.source, saved.bookmark);
     } catch {
       $("storageWarning").hidden = false;
       $("storageWarning").textContent = "Session unavailable. Keep a copy of your game.";
-      read(EXAMPLE, true);
+      await read(EXAMPLE, true);
     } finally {
       restoring = false;
       document.body.inert = false;
