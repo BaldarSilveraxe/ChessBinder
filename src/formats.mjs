@@ -4,7 +4,8 @@ import { parseProjectMarkdown, validateCollection } from "./project.mjs";
 import { markdown } from "./chessmarkdown.mjs";
 import { IMPORT_LIMIT } from "./limits.mjs";
 
-export const studyFiles = ".cbpgn,.pgn,.md,.txt,.json";
+export const studyFiles = ".cbpgn,.md,.json";
+export const pgnFiles = ".pgn,.txt";
 
 export async function readFile(file) {
   if (file.size > IMPORT_LIMIT) throw Error("File exceeds 20 MB.");

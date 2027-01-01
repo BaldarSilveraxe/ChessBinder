@@ -1,4 +1,4 @@
-import { isStudy, openGames, publishCollection, readFile, studyFiles } from "../formats.mjs";
+import { isStudy, openGames, publishCollection, readFile, pgnFiles, studyFiles } from "../formats.mjs";
 import { safeFilename } from "../export.mjs";
 import { assignDiagramNumbers } from "../shared/diagram-links.mjs";
 import { starter, previewDelay } from "./starter.mjs";
@@ -1580,7 +1580,10 @@ function bindControls() {
       );
   };
   el("importGames").accept = studyFiles;
-  el("importFile").onclick = () => el("importGames").click();
+  el("importFile").onclick = el("importPgn").onclick = (event) => {
+    el("importGames").accept = event.currentTarget.id === "importFile" ? studyFiles : pgnFiles;
+    el("importGames").click();
+  };
   el("openFile").onclick = () => el("load").click();
   el("save").onclick = saveMarkdown;
   el("print").onclick = () => {
@@ -1644,6 +1647,12 @@ function bindControls() {
   };
   el("closeGuide").onclick = () => guide.close();
   guide.onclose = () => el("guidePages").replaceChildren();
+  el("newDocument").onclick = () => {
+    if (!confirmReplace()) return;
+    ++loadRequest;
+    replaceDocument("", "");
+    source.focus();
+  };
   el("loadStarter").onclick = () => {
     if (!confirmReplace()) return;
     ++loadRequest;

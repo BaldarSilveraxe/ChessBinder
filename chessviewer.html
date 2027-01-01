@@ -6,18 +6,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ChessViewer · ChessBinder</title>
     <link rel="stylesheet" href="css/viewer.css" />
+    <link rel="stylesheet" href="css/file-menu.css" />
   </head>
   <body>
     <header>
       <strong><a id="home" href="index.html#viewer">♞ ChessViewer</a></strong>
-      <details id="fileMenu">
-        <summary>File</summary>
-        <div>
-          <button id="open">Open Study or PGN…</button
-          ><button id="clearSession">Clear Session</button>
-        </div>
-      </details>
-      <input hidden id="file" type="file" accept=".cbpgn,.pgn,.md,.txt,.json" /><button
+      <details class="file-menu" id="fileMenu">
+          <summary>File</summary>
+          <div class="file-panel">
+            <span class="file-group">Open</span>
+            <button type="button" id="open" data-ext=".cbpgn">Open Study</button>
+            <span class="file-group">Import</span>
+            <button type="button" id="importPgn" data-ext=".pgn">Import PGN</button>
+            <button type="button" id="pasteMenu">Paste PGN</button>
+            <span class="file-group">Other</span>
+            <button type="button" id="loadExample">Load Example</button>
+            <button type="button" id="clearSession">Clear Session</button>
+          </div>
+        </details>
+      <input hidden id="file" type="file" accept=".cbpgn,.md,.json" /><button
         id="paste"
       >
         Paste PGN</button

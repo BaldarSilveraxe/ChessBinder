@@ -8,36 +8,45 @@
     <title>ChessAnnotator — ChessBinder</title>
     <link rel="stylesheet" href="css/chessannotator.css">
   <link rel="stylesheet" href="css/moves.css">
-<link rel="stylesheet" href="css/annotations.css"></head>
+<link rel="stylesheet" href="css/annotations.css">
+    <link rel="stylesheet" href="css/file-menu.css" />
+  </head>
   <body>
     <header class="topbar">
       <div class="brand"><span>♞</span> ChessAnnotator <small>v0.0.8</small></div>
       <nav class="menus">
-        <details>
+        <details class="file-menu">
           <summary>File</summary>
-          <div class="menu">
-            <button data-action="new">New Study</button>
-            <button data-action="open">Open Study or PGN…</button>
-            <button data-action="save-project" data-project-label="Save Study (.cbpgn)" title="Keep all games, diagrams, annotations and continuations">Save Study (.cbpgn)</button>
-            <hr />
-            <button data-action="paste-pgn">Paste PGN…</button>
-            <button data-action="append-pgn">Append PGN file…</button>
-            <button data-action="add-game">Add blank game</button>
-            <button data-action="remove-game" disabled>Remove current game</button>
-            <button data-action="headers">Edit game headers…</button>
-            <hr />
-            <button data-action="save-md" data-current-label="Export Document (.cbmd)">Export Document (.cbmd)</button>
-            <button data-action="save-pgn" data-current-label="Export Annotated PGN">Export Annotated PGN</button>
-            <button data-action="save-raw-pgn" data-current-label="Export Raw PGN">Export Raw PGN</button>
-            <button data-action="save-all-pgn" data-multi-only hidden>Export Annotated PGN — all games</button>
-            <button data-action="save-all-raw-pgn" data-multi-only hidden>Export Raw PGN — all games</button>
-            <button data-action="save-pdf" data-current-label="Export PDF" data-ellipsis="true">Export PDF…</button>
-            <hr />
-            <button data-action="demo">Load example game</button
-            ><button data-action="manage-backups">Manage recovery backups…</button
-            ><button data-action="download-last-recovery">
-              Download latest recovery backup…
-            </button>
+          <div class="file-panel menu">
+            <span class="file-group">New</span>
+            <button type="button" data-action="new">New Study</button>
+            <span class="file-group">Open</span>
+            <button type="button" data-action="open" data-ext=".cbpgn">Open Study</button>
+            <span class="file-group">Import</span>
+            <button type="button" data-action="import-pgn" data-ext=".pgn">Import PGN</button>
+            <button type="button" data-action="paste-pgn">Paste PGN</button>
+            <button type="button" data-action="append-pgn" data-ext=".pgn">Append PGN</button>
+            <span class="file-group">Save</span>
+            <button type="button" data-action="save-project" data-project-label="Save Study" title="Save all games, annotations, diagrams and continuations" data-ext=".cbpgn">Save Study</button>
+            <span class="file-group">Export</span>
+            <button type="button" data-action="save-md" data-current-label="ChessBinder Markdown" data-ext=".cbmd">ChessBinder Markdown</button>
+            <button type="button" data-action="save-pgn" data-current-label="Annotated PGN" data-ext=".pgn">Annotated PGN</button>
+            <button type="button" data-action="save-raw-pgn" data-current-label="Raw PGN" data-ext=".pgn">Raw PGN</button>
+            <button type="button" data-action="save-all-pgn" data-multi-only hidden data-ext=".pgn">Annotated PGN — all games</button>
+            <button type="button" data-action="save-all-raw-pgn" data-multi-only hidden data-ext=".pgn">Raw PGN — all games</button>
+            <button type="button" data-action="save-pdf" data-current-label="Print / PDF" data-ext=".pdf">Print / PDF</button>
+            <span class="file-group">Other</span>
+            <button type="button" data-action="demo">Load Example</button>
+            <button type="button" data-action="manage-backups">Recovery Backups</button>
+            <button type="button" data-action="download-last-recovery">Download Latest Backup</button>
+          </div>
+        </details>
+        <details class="file-menu">
+          <summary>Game</summary>
+          <div class="file-panel menu">
+            <button type="button" data-action="add-game">Add Game</button>
+            <button type="button" data-action="remove-game" disabled>Remove Game</button>
+            <button type="button" data-action="headers">Edit Headers</button>
           </div>
         </details>
         <details>
@@ -276,7 +285,7 @@
               <details class="output-menu">
                 <summary>Copy</summary>
                 <div class="menu">
-                  <button data-action="copy-md" data-current-label="ChessMarkdown">ChessMarkdown</button>
+                  <button data-action="copy-md" data-current-label="ChessBinder Markdown">ChessBinder Markdown</button>
                   <button data-action="copy-pgn" data-current-label="Annotated PGN">Annotated PGN</button>
                   <button data-action="copy-raw-pgn" data-current-label="Raw PGN">Raw PGN</button>
                   <button data-action="copy-all-pgn" data-multi-only hidden>Annotated PGN — all games</button>
@@ -285,14 +294,13 @@
               </details>
               <details class="output-menu">
                 <summary>Export</summary>
-                <div class="menu">
-                  <button data-action="save-md" data-current-label="Document (.cbmd)">Document (.cbmd)</button>
-                  <button data-action="save-pgn" data-current-label="Annotated PGN">Annotated PGN</button>
-                  <button data-action="save-raw-pgn" data-current-label="Raw PGN">Raw PGN</button>
-                  <button data-action="save-pdf" data-current-label="PDF" data-ellipsis="true">PDF…</button>
-                  <hr data-multi-only hidden />
-                  <button data-action="save-all-pgn" data-multi-only hidden>Annotated PGN — all games</button>
-                  <button data-action="save-all-raw-pgn" data-multi-only hidden>Raw PGN — all games</button>
+                <div class="menu file-panel">
+                  <button type="button" data-action="save-md" data-current-label="ChessBinder Markdown" data-ext=".cbmd">ChessBinder Markdown</button>
+                  <button type="button" data-action="save-pgn" data-current-label="Annotated PGN" data-ext=".pgn">Annotated PGN</button>
+                  <button type="button" data-action="save-raw-pgn" data-current-label="Raw PGN" data-ext=".pgn">Raw PGN</button>
+                  <button type="button" data-action="save-all-pgn" data-multi-only hidden data-ext=".pgn">Annotated PGN — all games</button>
+                  <button type="button" data-action="save-all-raw-pgn" data-multi-only hidden data-ext=".pgn">Raw PGN — all games</button>
+                  <button type="button" data-action="save-pdf" data-current-label="Print / PDF" data-ext=".pdf">Print / PDF</button>
                 </div>
               </details>
               <button class="save-study" data-action="save-project" title="Download the entire study (.cbpgn)">Save Study</button>
@@ -373,7 +381,7 @@
       id="print-document"
       aria-hidden="true"
     ></article>
-    <input type="file" id="file" accept=".cbpgn,.pgn,.md,.txt,.json" hidden />
+    <input type="file" id="file" accept=".cbpgn,.md,.json" hidden />
     <input type="file" id="append-file" accept=".pgn,.txt" hidden />
     <dialog id="promotion" aria-labelledby="promotion-heading">
       <h2 id="promotion-heading">Promote pawn</h2>
@@ -524,11 +532,11 @@
       <p>
         Use the left/right arrow keys to navigate, Home/End to jump, and
         Ctrl/⌘+Z to undo changes outside text fields. The right panel is
-        generated and read-only. Use File → Paste PGN or File → Open to import a
-        collection. Use File → Edit game headers to edit the active game's PGN tags.
+        generated and read-only. Use File → Open Study for .cbpgn files. File → Import PGN replaces the collection.
+        Use File → Append PGN to keep existing games or File → Paste PGN for clipboard text.
+        Game → Edit Headers changes the active game’s PGN tags.
         The game selector appears above the board when the collection has multiple
-        games. Add a blank game or append a PGN file from File;
-        remove a game with Undo available to restore it.
+        games. Use Game → Add Game or Game → Remove Game. Undo can restore a removed game.
       </p>
       <p>
         Completed PGNs mark the last played move automatically. Choose
@@ -556,10 +564,10 @@
         suggestions for the before- and after-move comments.
         Use the comment tabs to switch between the two independent comments.
         To edit an existing diagram, click its FEN marker in the move tree.
-        Choose File → Save Study (.cbpgn) to preserve the entire collection,
+        Choose File → Save Study (.cbpgn) or press Ctrl/⌘+S to preserve the entire collection,
         all diagram markers and each game's editing position.
-        Export PGN for the current game or all games. Export Document (.cbmd) for ChessMarkdown
-        or export PDF. Both the document
+        Export PGN for the current game or all games. Choose File → ChessBinder Markdown (.cbmd) for an editable lesson
+        or File → Print / PDF for finished pages. Both the document
         and PDF remain focused on the current game. Older .chesspgn.md and JSON studies still open. Browser
         autosave is a convenience, not a replacement for saving a study
         file. Before upgrading to a differently named local HTML file or

@@ -35,7 +35,31 @@ export async function testFiles(browser, origin) {
         buffer: await readFile(await file.path()),
       };
     }
+    async function checkMenu(frame, groups, native) {
+      const menu = frame.locator("details.file-menu").first();
+      const summary = menu.locator("summary");
+      await summary.click();
+      assert.equal(await summary.innerText(), "File");
+      assert.deepEqual(await menu.locator(".file-group").allTextContents(), groups);
+      for (const [label, extension] of [["Import PGN", ".pgn"], native]) {
+        if (!(await menu.evaluate((el) => el.open))) await summary.click();
+        const command = menu.locator("button").filter({ hasText: label });
+        assert.equal(await command.getAttribute("data-ext"), extension);
+        const pending = page.waitForEvent("filechooser");
+        await command.click();
+        const picker = await pending;
+        const accept = await picker.element().getAttribute("accept");
+        assert.equal(accept.split(",")[0], extension);
+        await picker.setFiles([]);
+      }
+    }
+    const editorGroups = ["New", "Open", "Import", "Save", "Export", "Other"];
+    const studyCommand = ["Open Study", ".cbpgn"];
     const a = await tool("Annotator");
+    await checkMenu(a, editorGroups, studyCommand);
+    await a.locator("summary").filter({ hasText: /^Game$/ }).click();
+    await a.locator('.file-panel [data-action="headers"]').waitFor();
+    await a.locator("summary").filter({ hasText: /^Game$/ }).click();
     await a
       .locator("#file")
       .setInputFiles({
@@ -58,9 +82,11 @@ export async function testFiles(browser, origin) {
       .setInputFiles({ ...study, name: "Reopened.cbpgn" });
     await a.locator("#docname").filter({ hasText: "Reopened" }).waitFor();
     const viewer = await tool("Viewer");
+    await checkMenu(viewer, ["Open", "Import", "Other"], studyCommand);
     await viewer.locator("#file").setInputFiles(study);
     await viewer.locator("#book .ref").nth(2).waitFor({ state: "attached" });
     const m = await tool("Markdown");
+    await checkMenu(m, editorGroups, ["Import Study", ".cbpgn"]);
     await m.locator("#load").setInputFiles(lesson);
     const source = m.locator("#source");
     const waitFor = async (text) =>
@@ -111,6 +137,9 @@ export async function testFiles(browser, origin) {
     await m.locator("#load").setInputFiles(saved);
     await waitFor("My imported comment");
     assert.equal(await source.inputValue(), saved.buffer.toString());
+    await m.locator("summary").filter({ hasText: /^File$/ }).click();
+    await m.locator("#newDocument").click();
+    assert.equal(await source.inputValue(), "");
     assert.deepEqual(errors, []);
     await page.close();
     console.log(url, "file workflow passed");
