@@ -1,3 +1,5 @@
+import { isStudy, openGames, publishCollection, readFile, studyFiles } from "../formats.mjs";
+import { safeFilename } from "../export.mjs";
 import { assignDiagramNumbers } from "../shared/diagram-links.mjs";
 import { starter, previewDelay } from "./starter.mjs";
 import { sample } from "./guide.mjs";
@@ -94,10 +96,10 @@ function saveDraft() {
 }
 function draftStatus(saved, normal = "Saved locally") {
   return draftConflict
-    ? "Autosave paused — draft changed in another tab. Save Markdown before reloading."
+    ? "Autosave paused — draft changed in another tab. Save Document before reloading."
     : saved
       ? normal
-      : "Autosave unavailable — use Save Markdown";
+      : "Autosave unavailable — use Save Document";
 }
 // Optional, intentionally restricted YAML-style front matter.
 function publicationSettings(raw, warnings) {
@@ -1235,7 +1237,7 @@ function confirmReplace() {
     source.value === lastFileSource ||
     isSample() ||
     window.confirm(
-      "Replace the current document? Save your Markdown first if you want to keep your changes.",
+      "Replace the current document? Save your document first if you want to keep your changes.",
     )
   );
 }
@@ -1254,7 +1256,7 @@ function normalizeMarkdownFilename(value) {
     .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "-")
     .replace(/[. ]+$/g, "");
   if (!name) return "";
-  if (!/\.md$/i.test(name)) name += ".md";
+  name = name.replace(/\.(?:cbmd|md|txt)$/i, "") + ".cbmd";
   if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))
     name = "_" + name;
   return name;
@@ -1264,14 +1266,14 @@ function rememberMarkdownFilename(name) {
   writeStored(CONFIG.storage.filename, name);
 }
 function suggestedMarkdownFilename() {
-  if (markdownFilename) return markdownFilename;
+  if (markdownFilename) return normalizeMarkdownFilename(markdownFilename);
   const heading = source.value.match(/^#\s+(.+?)\s*#*\s*$/m);
   const title = heading ? heading[1].replace(/[*_`]/g, "") : "chessmarkdown";
-  return normalizeMarkdownFilename(title) || "chessmarkdown.md";
+  return normalizeMarkdownFilename(title) || "chessmarkdown.cbmd";
 }
 function saveMarkdown() {
   const requested = window.prompt(
-    "Save Markdown as:",
+    "Save Document as:",
     suggestedMarkdownFilename(),
   );
   if (requested === null || !requested.trim()) return;
@@ -1577,6 +1579,8 @@ function bindControls() {
         edit.start + edit.text.length - 1,
       );
   };
+  el("importGames").accept = studyFiles;
+  el("importFile").onclick = () => el("importGames").click();
   el("openFile").onclick = () => el("load").click();
   el("save").onclick = saveMarkdown;
   el("print").onclick = () => {
@@ -1585,14 +1589,23 @@ function bindControls() {
   };
   window.addEventListener("beforeprint", preparePrint);
   window.addEventListener("afterprint", restorePrint);
-  el("load").onchange = async (e) => {
+  el("load").onchange = el("importGames").onchange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     // Clear immediately so selecting the same file again works after cancellation.
     e.target.value = "";
     const request = ++loadRequest;
     try {
-      const text = await file.text();
+      const text = await readFile(file);
+      if (request !== loadRequest) return;
+      if (e.target.id === "importGames" || (/\.md$/i.test(file.name) && isStudy(text)) || /\.(pgn|cbpgn|json)$/i.test(file.name)) {
+        const collection = openGames(text, file.name);
+        const replace = !source.value.trim() || isSample();
+        const lesson = publishCollection(collection);
+        window.appendStudyText(lesson, "game");
+        if (replace) rememberMarkdownFilename(normalizeMarkdownFilename(safeFilename(file.name)));
+        return;
+      }
       if (request !== loadRequest || !confirmReplace()) return;
       replaceDocument(
         text,

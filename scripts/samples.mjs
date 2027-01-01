@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { starter } from "../src/markdown/starter.mjs";
 import { EXAMPLE, DEFAULT_OPTIONS } from "../src/constants.mjs";
 import { parsePGN } from "../src/pgn-parser.mjs";
@@ -7,6 +7,9 @@ import { validatedMarker } from "../src/markers.mjs";
 import { lastFrom } from "../src/game-tree.mjs";
 const dir = "dist/samples/";
 mkdirSync(dir, { recursive: true });
+// Remove obsolete build outputs before packaging London.*.
+for (const suffix of ["md", "chesspgn.md"])
+  rmSync(dir + "London." + suffix, { force: true });
 const game = parsePGN(EXAMPLE);
 const [bishop, knight] = game.root.children[0].children[0].children;
 bishop.marker = validatedMarker(bishop, {
@@ -32,8 +35,8 @@ const data = projectData({
   filename: "London",
 });
 for (const [suffix, content] of [
-  ["md", starter],
+  ["cbmd", starter],
   ["pgn", EXAMPLE],
-  ["chesspgn.md", projectMarkdown(data)],
+  ["cbpgn", projectMarkdown(data)],
 ])
   writeFileSync(dir + "London." + suffix, content + "\n");

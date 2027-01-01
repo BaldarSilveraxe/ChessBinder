@@ -3,7 +3,7 @@ export function safeFilename(name) {
   return (
     (name || "game")
       .replace(/[^\p{L}\p{N}._ -]+/gu, "_")
-      .replace(/(?:\.chesspgn\.md|\.(pgn|cbpgn|md|txt|json))$/i, "")
+      .replace(/(?:\.chesspgn\.md|\.(pgn|cbpgn|cbmd|md|txt|json))$/i, "")
       .slice(0, 100) || "game"
   );
 }

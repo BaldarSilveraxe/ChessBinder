@@ -120,7 +120,7 @@ export class AutosaveStore {
       this.dirty = true;
       this.notify(
         "failed",
-        "Browser storage could not be read. Use Save ChessPGNMarkdown to keep your work. Retry when storage is available.",
+        "Browser storage could not be read. Use Save Study (.cbpgn) to keep your work. Retry when storage is available.",
       );
       return "unavailable";
     }
@@ -137,7 +137,7 @@ export class AutosaveStore {
     } catch (e) {
       this.protect(
         raw,
-        "The saved project could not be restored: " + (e.message || e),
+        "The saved study could not be restored: " + (e.message || e),
       );
       return "recovery";
     }
@@ -157,7 +157,7 @@ export class AutosaveStore {
       if (actual !== this.expected) {
         this.protect(
           actual,
-          "Another window or process changed the saved project. Autosave is paused to avoid overwriting it.",
+          "Another window or process changed the saved study. Autosave is paused to avoid overwriting it.",
         );
         return false;
       }
@@ -173,7 +173,7 @@ export class AutosaveStore {
         "failed",
         "Autosave failed: " +
           (e.message || e) +
-          ". Save a ChessPGNMarkdown project manually.",
+          ". Use Save Study (.cbpgn) to download a copy.",
       );
       return false;
     }
@@ -187,7 +187,7 @@ export class AutosaveStore {
       if (existing !== null) {
         this.protect(
           existing,
-          "Browser storage is available again. An existing saved project was found; choose whether to replace it.",
+          "Browser storage is available again. An existing saved study was found; choose whether to replace it.",
         );
         return false;
       }
@@ -212,7 +212,7 @@ export class AutosaveStore {
       if (actual !== this.expected) {
         this.protect(
           actual,
-          "The saved project changed again. Review the latest recovery data before resuming autosave.",
+          "The saved study changed again. Review the latest recovery data before resuming autosave.",
         );
         return false;
       }
@@ -235,7 +235,7 @@ export class AutosaveStore {
           this.blocked = true;
           this.notify(
             "recovery",
-            "Autosave could not resume. The previous saved project remains protected.",
+            "Autosave could not resume. The previous saved study remains protected.",
           );
         }
         return false;

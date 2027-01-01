@@ -8,7 +8,7 @@ Study an annotated game, record your own analysis, and turn the positions you ca
 
 ## [ChessViewer](https://baldarsilveraxe.github.io/chessbinder/#viewer)
 
-Open a PGN or ChessPGNMarkdown project. Follow the moves with the arrow keys, explore a side line and open its diagrams without losing your place.
+Open a PGN or a ChessBinder study. Follow the moves with the arrow keys, explore a side line and open its diagrams without losing your place.
 
 ![ChessViewer displaying the London System and a nested variation](docs/screenshots/viewer.png)
 
@@ -28,6 +28,23 @@ Start with a two-page London System lesson. Edit the source beside a print previ
 - **Help → User Guide** opens the complete guide without touching your draft. **Open Editable Copy** loads it in the editor.
 - **Options → Manual Preview** lets you refresh with **Update Preview**. Automatic preview waits 250, 500, 800 or 1,200 ms after typing, increasing at 5,000, 20,000 and 50,000 characters. Autosave runs independently.
 
+## Which file should I save?
+
+| File | Where to use it | What it keeps |
+| --- | --- | --- |
+| **Study (.cbpgn)** | Save and reopen in ChessAnnotator. Open in ChessViewer. | All games, comments, variations, NAGs, diagrams, continuations, selections and study settings |
+| **Document (.cbmd)** | Save and reopen in ChessMarkdown. Export from ChessAnnotator. | Editable Markdown source, diagrams and page layout |
+| **PGN (.pgn)** | Open in ChessAnnotator or ChessViewer. Export raw or annotated PGN. | Played moves and headers. Annotated PGN also includes comments, NAGs and variations. Neither PGN export includes post-game continuations. |
+| **PDF** | Export from either editor using the browser print dialog. | Finished pages for reading or printing |
+
+Use **Ctrl/⌘+S** for a study in ChessAnnotator or a document in ChessMarkdown. Saving downloads a copy. Keep the study when you plan to edit moves again.
+
+In ChessMarkdown, **File → Import Study or PGN** appends every game as publishing text, with page breaks between games. It replaces an untouched example or an empty document. ChessAnnotator’s **Export Document** converts only the current game. Neither conversion changes the study.
+
+Older .chesspgn.md studies and legacy .cbpgn or .json study files still open. Ordinary .md and .txt documents open in ChessMarkdown. Both native formats are plain text. The .cbpgn study retains the original fenced ChessPGNMarkdown format. You can keep existing filenames until your next save.
+
+File imports accept up to 20 MB. Game collections support up to 1,000 games and 2 MB of PGN per game. Browser draft storage may fill sooner. Save a copy to disk if autosave reports a problem.
+
 ## Offline downloads
 
 Choose an asset from the [latest release](https://github.com/BaldarSilveraxe/chessbinder/releases/latest). Save HTML files locally and open them in a modern browser. No installation is needed.
@@ -38,7 +55,7 @@ Choose an asset from the [latest release](https://github.com/BaldarSilveraxe/che
 | [ChessViewer.html](https://github.com/BaldarSilveraxe/chessbinder/releases/latest/download/ChessViewer.html) | The standalone reader |
 | [ChessBinder-Samples.zip](https://github.com/BaldarSilveraxe/chessbinder/releases/latest/download/ChessBinder-Samples.zip) | London System examples in three formats |
 
-Unzip the examples first. Open `London.pgn` in a PGN reader, `London.chesspgn.md` in ChessViewer or ChessAnnotator to keep diagram markers, and `London.md` in ChessMarkdown. The sample game is an opening study. The full guide is included in ChessBinder.
+Unzip the examples first. Open `London.pgn` in a PGN reader, `London.cbpgn` in ChessViewer or ChessAnnotator to keep diagram markers, and `London.cbmd` in ChessMarkdown. The sample game is an opening study. The full guide is included in ChessBinder.
 
 ## Running the source locally
 
@@ -58,7 +75,7 @@ ChessAnnotator automatically marks the last mainline move when importing a compl
 
 Play on from the marked position to add analysis. The heading appears only when there are further moves. Continue annotating, adding diagrams or exploring alternatives as usual. In ChessViewer, End stops at the result when approaching from the played game. Step forward to enter the continuation.
 
-Save **ChessPGNMarkdown** to keep everything together. Both raw and annotated PGN stop at the result, including the PGN block inside a project. The project stores the continuation separately with its starting FEN. ChessMarkdown and print include it as an indented line with variation diagram references. Removing the marker makes those moves part of PGN again. Use version 1.2.0 or newer to edit projects containing continuations.
+Save **Study (.cbpgn)** to keep everything together. Both raw and annotated PGN stop at the result, including the PGN block inside a project. The project stores the continuation separately with its starting FEN. ChessMarkdown and print include it as an indented line with variation diagram references. Removing the marker makes those moves part of PGN again. Use version 1.2.0 or newer to edit projects containing continuations.
 
 ## Critical move review
 
@@ -111,7 +128,7 @@ Replace the placeholder with the SHA. For an existing checkout of that revision,
 
 Ordinary edits keep a history entry for the affected game. Undo follows the edit back to that game even after you switch games. Adding, removing, opening, importing or restoring games uses a full collection checkpoint. Those operations can still take longer on large collections. History is bounded and does not survive a reload.
 
-Autosave reuses unchanged game data and writes a complete project in the existing storage format. Browser quotas still apply. Export a ChessPGNMarkdown project to keep a separate copy, especially before opening a large collection.
+Autosave reuses unchanged game data and writes a complete project in the existing storage format. Browser quotas still apply. Save a .cbpgn study to keep a separate copy, especially before opening a large collection.
 
 Under **File → Manage recovery backups**, review backup dates and sizes, download a copy, restore a validated project, or delete an older backup after confirmation. These are recovery copies from storage conflicts and failed restores, not a revision history. The newest copy and any backup protecting an active recovery are locked against deletion. Cleanup is manual. The storage figure estimates local storage used across the current origin, including other apps on the same host.
 
@@ -145,6 +162,7 @@ The suite version comes from `package.json`, independent of each editor’s vers
 | chessannotator.html and css/chessannotator.css | Annotator markup and styles |
 | src/ui.mjs | Annotator entry point, controls and editor state |
 | src/pgn-parser.mjs and src/pgn-serializer.mjs | PGN import and export |
+| src/formats.mjs, src/limits.mjs | Shared file detection, import limits and study conversion |
 | src/game-tree.mjs, src/markers.mjs and src/project.mjs | Move trees, diagrams and project files |
 | src/chessmarkdown.mjs and src/shared/renderer.mjs | Publishing output and preview |
 | src/history.mjs | History and autosave serialization cache |
@@ -185,7 +203,7 @@ The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). 
 
 ## ChessViewer
 
-**Options → Reading → Show opening names in move list** adds italic ECO labels after moves, including variations. ChessPGNMarkdown uses the project’s display preference on import. A Viewer override follows the saved session without editing the file. Plain PGNs start with inline labels off until enabled. The header still identifies the opening. Hide annotations hides both.
+**Options → Reading → Show opening names in move list** adds italic ECO labels after moves, including variations. A .cbpgn study uses the saved display preference on import. A Viewer override follows the saved session without editing the file. Plain PGNs start with inline labels off until enabled. The header still identifies the opening. Hide annotations hides both.
 
 Choose ChessViewer in the navigation or open `chessviewer.html` directly. The build also creates `dist/ChessViewer.html` for offline reading.
 
@@ -193,6 +211,6 @@ ChessViewer remembers the last imported PGN or project and the selected game, mo
 
 Both reviewers use the same local evaluator. If a position times out, the worker restarts for the next search. Comparisons requiring that score are skipped. A fresh review can retry them.
 
-Open or paste PGN or ChessPGNMarkdown. Use Left and Right to step through moves, Home to start over and End to reach the end of the current line. Click a move to enter a variation. At its end, press Right once to show the return cue and again to return to the move it replaced. Left dismisses the cue. Click ↩ in the notation to return immediately. Nested variations return one level at a time. Left retraces your steps. Diagram references open independently of the replay board. The hosted viewer can send a copy of the current game to ChessAnnotator through its standard file-open confirmation. The offline viewer downloads that copy instead.
+Open or paste PGN or a ChessBinder study. Use Left and Right to step through moves, Home to start over and End to reach the end of the current line. Click a move to enter a variation. At its end, press Right once to show the return cue and again to return to the move it replaced. Left dismisses the cue. Click ↩ in the notation to return immediately. Nested variations return one level at a time. Left retraces your steps. Diagram references open independently of the replay board. The hosted viewer can send a copy of the current game to ChessAnnotator through its standard file-open confirmation. The offline viewer downloads that copy instead.
 
 Options are local to the reader. The six board badges show move annotations supplied by the author. Optional Stockfish analysis is off initially. Enable the evaluation bar and review diamonds independently. The optional floating symbol uses completed scores from White’s perspective. Equal covers 0–35 centipawns, slight advantage 36–100, clear advantage 101–299, and decisive advantage 300 or more or forced mate. Diamonds include side lines and use a default loss threshold of half a pawn. Hide annotations also suspends analysis. No game edits or engine scores are saved by the reader.

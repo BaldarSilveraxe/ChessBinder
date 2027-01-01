@@ -315,7 +315,7 @@ function runTests() {
     );
   });
   test("Filename validation", () =>
-    normalizeMarkdownFilename("test:book") === "test-book.md");
+    normalizeMarkdownFilename("test:book") === "test-book.cbmd");
   test("Release version matches the interface", () =>
     el("source") &&
     document.querySelector(".brand-version").textContent.trim() ===

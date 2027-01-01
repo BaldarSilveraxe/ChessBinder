@@ -711,16 +711,16 @@ button.danger {
   min-width: 230px;
   z-index: 15;
 }
-.save-menu summary {
+.output-actions .save-study {
   background: #137f72;
-  color: #fff;
-  border-color: #137f72;
-}
-.save-menu summary:hover,
-.save-menu[open] summary {
-  background: #106e63;
   color: white;
+  border: 1px solid #137f72;
+  border-radius: 5px;
+  padding: 7px 12px;
+  font: 600 12px system-ui;
 }
+.output-actions .save-study:hover { background: #106e63; }
+.menu [data-action="save-project"] { color: #086355; font-weight: 700; }
 .output-tabs {
   display: flex;
   flex-wrap: wrap;

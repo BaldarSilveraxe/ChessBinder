@@ -1,3 +1,4 @@
+import { openGames, readFile, studyFiles } from "./formats.mjs";
 import { visibleComment, editComment } from "./shared/pgn-comments.mjs";
 import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
@@ -58,7 +59,6 @@ import {
   collectionPGN,
   gameState,
   projectMarkdown as buildProjectMarkdown,
-  parseProjectMarkdown,
   validateCollection,
 } from "./project.mjs";
 import {
@@ -227,7 +227,7 @@ function flushAutosave(force = false) {
       "failed",
       "Could not serialize the autosave: " +
         (e.message || e) +
-        ". Save the project manually if possible.",
+        ". Save the study manually if possible.",
     );
     return false;
   }
@@ -260,7 +260,7 @@ function archiveDownload() {
     "application/json",
   );
   status(
-    "Recovery data download started. Keep this file before replacing the saved project.",
+    "Recovery data download started. Keep this file before replacing the saved study.",
   );
 }
 function downloadLastRecovery() {
@@ -300,8 +300,7 @@ function activateGame(index) {
   picked = null;
   diagramNode = null;
 }
-function restore(data) {
-  const restored = validateCollection(data); // validate EVERY game before changing state
+function restore(data, restored = validateCollection(data)) { // validate EVERY game before changing state
   games = restored.games;
   activateGame(restored.activeGame);
   if (games.length === 1) pgnScope = "current";
@@ -878,7 +877,7 @@ function confirmReplace() {
       (games.length > 1
         ? "the current collection of " + games.length + " games"
         : "the current game") +
-      "? Save a project first to retain annotations and diagram markers.",
+      "? Save your study first to retain annotations and diagram markers.",
   );
 }
 function action(a) {
@@ -914,7 +913,7 @@ function action(a) {
       if (!confirmReplace()) return;
       beginChange(null);
       loadPGN(tagText(DEFAULT_TAGS) + "\n\n*", "untitled");
-      changed("New game.");
+      changed("New study.");
       break;
     case "add-game":
       checkAppend(1);
@@ -1150,10 +1149,10 @@ function action(a) {
       download(allPGN(true), "-raw.pgn", "application/x-chess-pgn", "all");
       break;
     case "save-md":
-      download(markdown(), ".md", "text/markdown");
+      download(markdown(), ".cbmd", "text/markdown");
       break;
     case "save-project":
-      download(projectMarkdown(), ".chesspgn.md", "text/markdown", "project");
+      download(projectMarkdown(), ".cbpgn", "text/plain", "project");
       break;
     case "save-pdf":
       savePDF();
@@ -1340,31 +1339,20 @@ $("spellcheck-comments").addEventListener("change", () => {
   syncCommentSpellcheck();
   queueAutosave();
 });
+$("file").accept = studyFiles;
 $("file").addEventListener("change", async () => {
   let f = $("file").files[0];
   $("file").value = "";
   if (!f) return;
   try {
-    const native = /\.(?:chesspgn\.md|cbpgn|json)$/i.test(f.name);
-    if (f.size > (native ? 20000000 : 5000000))
-      throw Error("File exceeds " + (native ? "20" : "5") + " MB.");
-    let text = await f.text();
+    const opened = openGames(await readFile(f), f.name);
     flushPending();
     if (!confirmReplace()) return;
-    let saved = historyEntry(null);
-    if (
-      f.name.toLowerCase().endsWith(".md") ||
-      /^\s*# ChessPGNMarkdown\s*$/m.test(text)
-    ) {
-      restore(parseProjectMarkdown(text));
+    const saved = historyEntry(null);
+    if (opened.data) {
+      restore(opened.data, opened);
       filename = safeFilename(f.name);
-    } else if (
-      f.name.toLowerCase().endsWith(".cbpgn") ||
-      /^\s*\{\s*"format"\s*:/.test(text)
-    ) {
-      restore(JSON.parse(text));
-      filename = safeFilename(f.name);
-    } else loadPGN(text, safeFilename(f.name));
+    } else replaceGames(opened.games, safeFilename(f.name));
     pushHistory(undo, saved);
     redo = [];
     changed("Opened " + f.name + ".");
@@ -1377,8 +1365,7 @@ $("append-file").addEventListener("change", async () => {
   $("append-file").value = "";
   if (!f) return;
   try {
-    if (f.size > 5000000) throw Error("PGN file exceeds 5 MB.");
-    const parsed = parsePGNCollection(await f.text());
+    const parsed = parsePGNCollection(await readFile(f));
     checkAppend(parsed.length);
     flushPending();
     beginChange(null);
