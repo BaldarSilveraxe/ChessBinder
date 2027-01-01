@@ -1,12 +1,5 @@
-import {
-  assessment,
-  borderline,
-  meets,
-  reviewNodes,
-  stockfish,
-  thresholds,
-} from "./engine.mjs";
-
+import { evaluator } from "./evaluator.mjs";
+import { meets, reviewNodes, thresholds } from "./engine.mjs";
 const key = "chessBinder.review.v1";
 export function createReview($) {
   const enabled = $("review-enabled"),
@@ -61,35 +54,26 @@ export function createReview($) {
     let engine;
     try {
       progress.textContent = "Loading engine…";
-      job = engine = stockfish();
-      await engine.start();
-      async function score(n, depth) {
-        const saved = cache.get(n) || {};
-        if (saved[depth]) return saved[depth];
-        const score = await engine.score(n.fen, depth);
-        if (job === engine) {
-          saved[depth] = score;
-          cache.set(n, saved);
-        }
-        return score;
-      }
-      async function evaluate(n, depth) {
-        return assessment(await score(n.parent, depth), await score(n, depth));
-      }
+      job = engine = evaluator(cache);
+      let skipped = 0;
       let done = 0;
       for (const n of nodes) {
         if (job !== engine) return;
         if (!results.has(n)) {
           progress.textContent = "Review " + done + "/" + nodes.length;
-          let result = await evaluate(n, 12);
-          if (borderline(result)) result = await evaluate(n, 15);
+          const result = await engine.evaluate(n);
           if (job !== engine) return;
-          results.set(n, result);
-          draw(n);
+          if (result === undefined) skipped++;
+          else {
+            results.set(n, result);
+            draw(n);
+          }
         }
         done++;
       }
-      progress.textContent = "Review complete";
+      progress.textContent = skipped
+        ? "Review complete · " + skipped + " skipped"
+        : "Review complete";
     } catch {
       if (job === engine) {
         progress.textContent = "Engine unavailable";

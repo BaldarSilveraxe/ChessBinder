@@ -14,14 +14,22 @@ export async function testViewer(browser, origin) {
     p.on("request", (r) => requests.push(r.url()));
     p.setDefaultTimeout(10000);
     await p.goto(url);
+    await p.waitForSelector("#caption");
+    const reload = async () => {
+      await p.reload();
+      await p.waitForSelector("#caption");
+    };
     const click = (s) => p.locator(s).first().click();
     const paste = async (text) => {
       await click("#paste");
       await p.fill("#source", text);
       await click("#load");
+      await p.locator("#importer").waitFor({ state: "hidden" });
       assert.equal(await p.innerText("#error"), "");
     };
     await p.keyboard.press("ArrowRight");
+    assert.equal(await p.innerText("#caption"), "1. d4");
+    await reload();
     assert.equal(await p.innerText("#caption"), "1. d4");
     await click("#book > .move:nth-of-type(3)");
     await p.waitForSelector(".badge");
@@ -62,9 +70,9 @@ export async function testViewer(browser, origin) {
     assert.equal(await p.locator("#board .board-circle").count(), 1);
     await paste("1. e4 e5 (1... d6) 2. Nf3 *");
     assert.equal((await p.innerText("#book")).split("1... d6").length, 2);
-    await click("summary");
+    await click("#book summary");
     assert.equal(await p.locator("details .move").isVisible(), false);
-    await click("summary");
+    await click("#book summary");
     await click("details .move");
     await at("1... d6");
     await p.keyboard.press("ArrowRight");
@@ -98,6 +106,8 @@ export async function testViewer(browser, origin) {
       projectMarkdown(projectData({ ...game, selected, orientation: "white" })),
     );
     assert.equal(await p.innerText("#caption"), "1. d4");
+    await reload();
+    await at("1. d4");
     await click(".ref");
     assert.equal(await p.innerText("figcaption"), "Central control");
     await p.keyboard.press("Escape");
@@ -125,10 +135,39 @@ export async function testViewer(browser, origin) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    await paste('[White "A"]\n\n1. e4 *\n\n[White "B"]\n\n1. d4 *');
+    await paste(
+      '[White "A"]\n\n1. e4 *\n\n[White "B"]\n\n1. d4 d5 (1... Nf6) (1... e6) *',
+    );
     await p.selectOption("#games", { index: 1 });
-    await click("#last");
-    assert.equal(await p.innerText("#caption"), "1. d4");
+    await click("details .move");
+    await click("#flip");
+    await p.locator("#book summary").last().click();
+    await p.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem("chessViewer.bookmark.v1")).positions[1]
+          .closed.length === 1,
+    );
+    await reload();
+    assert.equal(
+      await p.locator("#games").evaluate((el) => el.selectedIndex),
+      1,
+    );
+    await at("1... Nf6");
+    assert.equal(await p.innerText("#top"), "B");
+    assert.equal(await p.locator("#book details:not([open])").count(), 1);
+    await p.selectOption("#games", { index: 0 });
+    await p.selectOption("#games", { index: 1 });
+    await at("1... Nf6");
+    await click("#fileMenu summary");
+    p.once("dialog", (d) => d.accept());
+    await click("#clearSession");
+    await p
+      .locator("#caption")
+      .filter({ hasText: "Starting position" })
+      .waitFor();
+    await reload();
+    assert(await p.isHidden("#games"));
+    assert.match(await p.innerText("#names"), /Player One/);
     await paste("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O *");
     await click("#last");
     await click("#prev");

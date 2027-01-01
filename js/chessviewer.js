@@ -8518,6 +8518,79 @@
     return { games: games2, activeGame: data.activeGame };
   }
 
+  // src/viewer-session.mjs
+  async function openSession(warn) {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("ChessBinder.ChessViewer", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("session");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.onversionchange = () => db.close();
+    const key2 = "chessViewer.bookmark.v1";
+    const example = "example";
+    let id = example;
+    function transaction(mode, action) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("session", mode);
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        action(tx.objectStore("session"));
+      });
+    }
+    return {
+      async restore() {
+        let request;
+        await transaction("readonly", (store) => {
+          request = store.get("source");
+        });
+        const source = request.result;
+        id = source?.id ?? example;
+        let bookmark;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key2));
+          if (saved?.id === id) bookmark = saved;
+        } catch {
+          warn();
+        }
+        return { source, bookmark };
+      },
+      async replace(text) {
+        const next = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        try {
+          await transaction(
+            "readwrite",
+            (store) => store.put({ id: next, text }, "source")
+          );
+          id = next;
+          localStorage.setItem(key2, JSON.stringify({ id }));
+        } catch {
+          id = null;
+          warn();
+        }
+      },
+      save(bookmark) {
+        if (!id) return;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key2));
+          if ((saved?.id ?? example) !== id) {
+            id = null;
+            warn();
+            return;
+          }
+          localStorage.setItem(key2, JSON.stringify({ ...bookmark, id }));
+        } catch {
+          warn();
+        }
+      },
+      async clear() {
+        await transaction("readwrite", (store) => store.clear());
+        id = example;
+        localStorage.removeItem(key2);
+      }
+    };
+  }
+
   // src/export.mjs
   function downloadFile(body, filename, type = "text/plain") {
     const blob = new Blob([body], { type: type + ";charset=utf-8" });
@@ -8614,6 +8687,8 @@
       throw error;
     }
   }
+  var ScoreTimeout = class extends Error {
+  };
   function stockfish() {
     const worker = createWorker();
     let cancel, closed = false;
@@ -8621,13 +8696,16 @@
       return new Promise((resolve, reject) => {
         if (closed) return reject(Error("Stopped"));
         let score;
-        const timer = setTimeout(() => cancel(), 6e4);
-        function finish(value) {
+        const timer = setTimeout(
+          () => finish(null, new ScoreTimeout("Stockfish timed out")),
+          6e4
+        );
+        function finish(value, error) {
           clearTimeout(timer);
           cancel = null;
-          worker.onmessage = null;
+          worker.onmessage = worker.onerror = null;
           if (value) resolve(value);
-          else reject(Error("Stockfish did not return a score"));
+          else reject(error || Error("Stockfish did not return a score"));
         }
         cancel = () => finish(null);
         worker.onerror = () => finish(null);
@@ -8802,37 +8880,78 @@
     return white + (cp < 0 ? 1 : 0);
   }
 
+  // src/evaluator.mjs
+  function evaluator(cache = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
+    const skipped = /* @__PURE__ */ new WeakSet();
+    let worker, stopped = false;
+    function check() {
+      if (stopped) throw Error("Review stopped");
+    }
+    async function score(node3, depth = 12) {
+      check();
+      if (skipped.has(node3)) return null;
+      const saved = cache.get(node3) || {};
+      if (saved[depth]) return saved[depth];
+      if (!worker) {
+        worker = factory();
+        await worker.start();
+        check();
+      }
+      try {
+        const value = await worker.score(node3.fen, depth);
+        check();
+        saved[depth] = value;
+        cache.set(node3, saved);
+        return value;
+      } catch (error) {
+        if (stopped || !(error instanceof ScoreTimeout)) throw error;
+        worker.stop();
+        worker = null;
+        skipped.add(node3);
+        return null;
+      }
+    }
+    async function compare(node3, depth) {
+      const before = await score(node3.parent, depth);
+      if (!before) return void 0;
+      const after = await score(node3, depth);
+      return after ? assessment(before, after) : void 0;
+    }
+    return {
+      score,
+      async evaluate(node3) {
+        const result = await compare(node3, 12);
+        return borderline(result) ? compare(node3, 15) : result;
+      },
+      stop() {
+        stopped = true;
+        worker?.stop();
+        worker = null;
+      }
+    };
+  }
+
   // src/viewer-engine.mjs
   function startReview(root, current2, options, display2, mark, fail) {
-    let worker, closed = false, running = false;
-    const scores = /* @__PURE__ */ new WeakMap(), queue = options.diamonds ? reviewNodes(root, root, "all") : [];
+    const engine = evaluator();
+    let closed = false, running = false;
+    const queue = options.diamonds ? reviewNodes(root, root, "all") : [];
     let index = 0;
-    async function score(n, depth = 12) {
-      let cache = scores.get(n);
-      if (!cache) scores.set(n, cache = {});
-      return cache[depth] ??= await worker.score(n.fen, depth);
-    }
     async function run() {
       if (running || closed) return;
       running = true;
       try {
-        if (!worker) {
-          worker = stockfish();
-          await worker.start();
-        }
         while (!closed) {
           if (options.meter) {
             const node4 = current2();
-            const value = await score(node4);
+            const value = await engine.score(node4);
             if (closed) return;
             if (current2() !== node4) continue;
             display2(value);
           }
           if (index >= queue.length) break;
           const node3 = queue[index++];
-          const loss = async (depth) => assessment(await score(node3.parent, depth), await score(node3, depth));
-          let result = await loss(12);
-          if (borderline(result)) result = await loss(15);
+          const result = await engine.evaluate(node3);
           if (!closed && meets(result, Number(options.threshold))) mark(node3);
         }
       } catch {
@@ -8846,7 +8965,7 @@
     }
     function stop() {
       closed = true;
-      worker?.stop();
+      engine.stop();
     }
     return { run, stop };
   }
@@ -8857,7 +8976,6 @@
   if (offline || self !== top) $("home").removeAttribute("href");
   if (self !== top) {
     document.body.classList.add("embedded");
-    $("open").textContent = "Open";
     $("paste").textContent = "Paste";
     document.querySelector('a[href="about.html"]').href = "index.html#about";
     if (offline)
@@ -8920,12 +9038,38 @@
   function names(g) {
     return player(g, "White") + " \u2014 " + player(g, "Black");
   }
-  function read(text, example = false) {
+  var session;
+  var positions = {};
+  var activeIndex;
+  var restoring = false;
+  function storageWarning() {
+    $("storageWarning").hidden = false;
+    $("storageWarning").textContent = "Session could not be saved. Keep a copy of your game.";
+  }
+  function remember() {
+    if (!game || restoring) return;
+    positions[activeIndex] = {
+      move: key(current),
+      black,
+      closed: game.closed || []
+    };
+    session?.save({ activeIndex, positions });
+  }
+  async function read(text, example = false, bookmark = null) {
     const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
     if (text.length > (project ? 2e7 : 5e6))
       throw Error("File too large.");
     const collection = project ? validateCollection(parseProjectMarkdown(text)) : { games: parsePGNCollection(text), activeGame: 0 };
     if (!collection.games.length) throw Error("No games found.");
+    if (!restoring && session) {
+      document.body.inert = true;
+      try {
+        await session.replace(text);
+      } finally {
+        document.body.inert = false;
+      }
+    }
+    positions = bookmark?.positions || {};
     games = collection.games;
     if (example) {
       const [bishop, knight] = games[0].root.children[0].children[0].children;
@@ -8943,21 +9087,60 @@
       ...games.map((g, i) => new Option(i + 1 + ". " + names(g)))
     );
     $("games").hidden = games.length === 1;
-    selectGame(collection.activeGame);
+    const index = bookmark?.activeIndex;
+    selectGame(
+      Number.isInteger(index) && games[index] ? index : collection.activeGame
+    );
   }
   function selectGame(index) {
     $("games").selectedIndex = index;
     trail.length = 0;
+    activeIndex = index;
     game = games[index];
-    current = game.selected || game.root;
-    black = game.orientation === "black";
+    const saved = positions[index];
+    current = findKey(saved?.move, game.root) || game.selected || game.root;
+    black = saved?.black ?? game.orientation === "black";
+    game.closed = Array.isArray(saved?.closed) ? saved.closed : [];
     $("names").textContent = names(game);
     $("event").textContent = [game.tags.Event, game.tags.Date].filter((x) => x && !x.startsWith("?")).join(" \xB7 ");
     $("result").textContent = game.tags.Result === "*" ? "" : game.tags.Result;
     render();
   }
   $("games").onchange = () => selectGame($("games").selectedIndex);
+  var menu = $("fileMenu");
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+  menu.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  };
+  $("clearSession").onclick = async () => {
+    menu.open = false;
+    if (!confirm(
+      "Clear the saved ChessViewer session and return to the example? Your editor drafts and viewer settings will stay intact."
+    ))
+      return;
+    try {
+      if (!session) throw Error();
+      await session.clear();
+      $("storageWarning").hidden = true;
+    } catch {
+      $("storageWarning").hidden = false;
+      $("storageWarning").textContent = "Unable to clear the saved session in this browser.";
+    }
+    $("source").value = "";
+    restoring = true;
+    try {
+      await read(EXAMPLE, true);
+    } finally {
+      restoring = false;
+    }
+  };
   $("open").onclick = () => {
+    menu.open = false;
     $("file").click();
   };
   $("file").onchange = async (e) => {
@@ -8966,7 +9149,7 @@
     if (!f) return;
     try {
       if (f.size > 2e7) throw Error("File exceeds 20 MB.");
-      read(await f.text());
+      await read(await f.text());
     } catch (err) {
       alert(err.message);
     }
@@ -8976,9 +9159,9 @@
     $("importer").showModal();
     $("source").focus();
   };
-  $("load").onclick = () => {
+  $("load").onclick = async () => {
     try {
-      read($("source").value);
+      await read($("source").value);
       $("importer").close();
       $("source").value = "";
     } catch (err) {
@@ -9021,7 +9204,28 @@
     }
     book.innerHTML = entry(game.root, false) + line(game.root.children[0]);
     if (opts.fan) applyFigurineNotation(book);
+    const branches = book.querySelectorAll("details");
+    branches.forEach((branch, index) => {
+      branch.dataset.branch = index;
+    });
+    for (const index of game.closed)
+      if (branches[index]) branches[index].open = false;
   }
+  book.addEventListener(
+    "toggle",
+    (e) => {
+      const branch = e.target;
+      if (!branch.matches("details") || !book.contains(branch)) return;
+      const index = Number(branch.dataset.branch);
+      const closed = new Set(game.closed);
+      if (closed.has(index) === !branch.open) return;
+      if (branch.open) closed.delete(index);
+      else closed.add(index);
+      game.closed = [...closed];
+      remember();
+    },
+    true
+  );
   book.onclick = (e) => {
     const button = e.target.closest("button");
     if (!button) return;
@@ -9033,6 +9237,12 @@
     } else visit(nodes.get(+button.dataset.node));
   };
   function display(value) {
+    if (!value) {
+      $("bar").hidden = true;
+      $("status").textContent = "Position timed out";
+      return;
+    }
+    $("bar").hidden = !opts.meter;
     const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
     const pawns = value.mate !== void 0 ? (value.mate > 0 ? 12 : -12) * sign : value.cp * sign / 100;
     $("fill").style.transform = $("pointer").style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
@@ -9067,6 +9277,10 @@
       );
     }
     navigate(current, false);
+    for (const i of game.closed) {
+      const branch = book.querySelector('[data-branch="' + i + '"]');
+      if (branch) branch.open = false;
+    }
   }
   function opening(n) {
     for (; n.parent; n = n.parent) {
@@ -9108,6 +9322,7 @@
     $("prev").disabled = !trail.length && !n.parent;
     $("next").disabled = !forward(n);
     $("last").disabled = !n.children.length;
+    remember();
   }
   function resumeAt(n) {
     while (n.parent) {
@@ -9167,6 +9382,7 @@
     navigate(end, false);
   };
   document.addEventListener("keydown", (e) => {
+    if (!current || restoring) return;
     if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]") || e.target.closest("select,input,textarea"))
       return;
     const action = {
@@ -9232,5 +9448,21 @@
     transfer();
   };
   if (offline) $("edit").textContent = "Download for ChessAnnotator";
-  read(EXAMPLE, true);
+  async function initialize() {
+    restoring = true;
+    document.body.inert = true;
+    try {
+      session = await openSession(storageWarning);
+      const saved = await session.restore();
+      await read(saved.source?.text ?? EXAMPLE, !saved.source, saved.bookmark);
+    } catch {
+      $("storageWarning").hidden = false;
+      $("storageWarning").textContent = "Session unavailable. Keep a copy of your game.";
+      await read(EXAMPLE, true);
+    } finally {
+      restoring = false;
+      document.body.inert = false;
+    }
+  }
+  initialize();
 })();

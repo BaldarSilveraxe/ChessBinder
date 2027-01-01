@@ -7,7 +7,8 @@ import {
   projectMarkdown,
   projectData,
 } from "./project.mjs";
-import { moveName, turnCaption } from "./game-tree.mjs";
+import { openSession } from "./viewer-session.mjs";
+import { key, findKey, moveName, turnCaption } from "./game-tree.mjs";
 import { displayMarker } from "./markers.mjs";
 import { openingNote } from "./openings.mjs";
 import {
@@ -27,7 +28,7 @@ const offline = location.protocol === "file:" || location.protocol === "about:";
 if (offline || self !== top) $("home").removeAttribute("href");
 if (self !== top) {
   document.body.classList.add("embedded");
-  $("open").textContent = "Open";
+
   $("paste").textContent = "Paste";
   document.querySelector('a[href="about.html"]').href = "index.html#about";
   if (offline)
@@ -90,7 +91,25 @@ function player(g, side) {
 function names(g) {
   return player(g, "White") + " — " + player(g, "Black");
 }
-function read(text, example = false) {
+let session,
+  positions = {},
+  activeIndex,
+  restoring = false;
+function storageWarning() {
+  $("storageWarning").hidden = false;
+  $("storageWarning").textContent =
+    "Session could not be saved. Keep a copy of your game.";
+}
+function remember() {
+  if (!game || restoring) return;
+  positions[activeIndex] = {
+    move: key(current),
+    black,
+    closed: game.closed || [],
+  };
+  session?.save({ activeIndex, positions });
+}
+async function read(text, example = false, bookmark = null) {
   const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
   if (text.length > (project ? 20000000 : 5000000))
     throw Error("File too large.");
@@ -98,6 +117,15 @@ function read(text, example = false) {
     ? validateCollection(parseProjectMarkdown(text))
     : { games: parsePGNCollection(text), activeGame: 0 };
   if (!collection.games.length) throw Error("No games found.");
+  if (!restoring && session) {
+    document.body.inert = true;
+    try {
+      await session.replace(text);
+    } finally {
+      document.body.inert = false;
+    }
+  }
+  positions = bookmark?.positions || {};
   games = collection.games;
   if (example) {
     const [bishop, knight] = games[0].root.children[0].children[0].children;
@@ -115,14 +143,20 @@ function read(text, example = false) {
     ...games.map((g, i) => new Option(i + 1 + ". " + names(g))),
   );
   $("games").hidden = games.length === 1;
-  selectGame(collection.activeGame);
+  const index = bookmark?.activeIndex;
+  selectGame(
+    Number.isInteger(index) && games[index] ? index : collection.activeGame,
+  );
 }
 function selectGame(index) {
   $("games").selectedIndex = index;
   trail.length = 0;
+  activeIndex = index;
   game = games[index];
-  current = game.selected || game.root;
-  black = game.orientation === "black";
+  const saved = positions[index];
+  current = findKey(saved?.move, game.root) || game.selected || game.root;
+  black = saved?.black ?? game.orientation === "black";
+  game.closed = Array.isArray(saved?.closed) ? saved.closed : [];
   $("names").textContent = names(game);
   $("event").textContent = [game.tags.Event, game.tags.Date]
     .filter((x) => x && !x.startsWith("?"))
@@ -131,7 +165,43 @@ function selectGame(index) {
   render();
 }
 $("games").onchange = () => selectGame($("games").selectedIndex);
+const menu = $("fileMenu");
+document.addEventListener("click", (event) => {
+  if (!menu.contains(event.target)) menu.open = false;
+});
+menu.onkeydown = (e) => {
+  if (e.key === "Escape") {
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
+};
+$("clearSession").onclick = async () => {
+  menu.open = false;
+  if (
+    !confirm(
+      "Clear the saved ChessViewer session and return to the example? Your editor drafts and viewer settings will stay intact.",
+    )
+  )
+    return;
+  try {
+    if (!session) throw Error();
+    await session.clear();
+    $("storageWarning").hidden = true;
+  } catch {
+    $("storageWarning").hidden = false;
+    $("storageWarning").textContent =
+      "Unable to clear the saved session in this browser.";
+  }
+  $("source").value = "";
+  restoring = true;
+  try {
+    await read(EXAMPLE, true);
+  } finally {
+    restoring = false;
+  }
+};
 $("open").onclick = () => {
+  menu.open = false;
   $("file").click();
 };
 $("file").onchange = async (e) => {
@@ -140,7 +210,7 @@ $("file").onchange = async (e) => {
   if (!f) return;
   try {
     if (f.size > 20000000) throw Error("File exceeds 20 MB.");
-    read(await f.text());
+    await read(await f.text());
   } catch (err) {
     alert(err.message);
   }
@@ -150,9 +220,9 @@ $("paste").onclick = () => {
   $("importer").showModal();
   $("source").focus();
 };
-$("load").onclick = () => {
+$("load").onclick = async () => {
   try {
-    read($("source").value);
+    await read($("source").value);
     $("importer").close();
     $("source").value = "";
   } catch (err) {
@@ -231,7 +301,28 @@ function notation() {
   }
   book.innerHTML = entry(game.root, false) + line(game.root.children[0]);
   if (opts.fan) applyFigurineNotation(book);
+  const branches = book.querySelectorAll("details");
+  branches.forEach((branch, index) => {
+    branch.dataset.branch = index;
+  });
+  for (const index of game.closed)
+    if (branches[index]) branches[index].open = false;
 }
+book.addEventListener(
+  "toggle",
+  (e) => {
+    const branch = e.target;
+    if (!branch.matches("details") || !book.contains(branch)) return;
+    const index = Number(branch.dataset.branch);
+    const closed = new Set(game.closed);
+    if (closed.has(index) === !branch.open) return;
+    if (branch.open) closed.delete(index);
+    else closed.add(index);
+    game.closed = [...closed];
+    remember();
+  },
+  true,
+);
 book.onclick = (e) => {
   const button = e.target.closest("button");
   if (!button) return;
@@ -243,6 +334,12 @@ book.onclick = (e) => {
   } else visit(nodes.get(+button.dataset.node));
 };
 function display(value) {
+  if (!value) {
+    $("bar").hidden = true;
+    $("status").textContent = "Position timed out";
+    return;
+  }
+  $("bar").hidden = !opts.meter;
   const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
   const pawns =
     value.mate !== undefined
@@ -281,6 +378,10 @@ function render() {
     );
   }
   navigate(current, false);
+  for (const i of game.closed) {
+    const branch = book.querySelector('[data-branch="' + i + '"]');
+    if (branch) branch.open = false;
+  }
 }
 function opening(n) {
   for (; n.parent; n = n.parent) {
@@ -328,6 +429,7 @@ function navigate(n, animate = true) {
   $("prev").disabled = !trail.length && !n.parent;
   $("next").disabled = !forward(n);
   $("last").disabled = !n.children.length;
+  remember();
 }
 // At a branch end, replay the move this variation replaced. Stop at
 // the nearest fork so a nested line returns to its enclosing variation.
@@ -400,6 +502,7 @@ $("last").onclick = () => {
   navigate(end, false);
 };
 document.addEventListener("keydown", (e) => {
+  if (!current || restoring) return;
   if (
     e.altKey ||
     e.ctrlKey ||
@@ -477,4 +580,21 @@ $("edit").onclick = () => {
   transfer();
 };
 if (offline) $("edit").textContent = "Download for ChessAnnotator";
-read(EXAMPLE, true);
+async function initialize() {
+  restoring = true;
+  document.body.inert = true;
+  try {
+    session = await openSession(storageWarning);
+    const saved = await session.restore();
+    await read(saved.source?.text ?? EXAMPLE, !saved.source, saved.bookmark);
+  } catch {
+    $("storageWarning").hidden = false;
+    $("storageWarning").textContent =
+      "Session unavailable. Keep a copy of your game.";
+    await read(EXAMPLE, true);
+  } finally {
+    restoring = false;
+    document.body.inert = false;
+  }
+}
+initialize();
