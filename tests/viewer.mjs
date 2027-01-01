@@ -99,6 +99,40 @@ export async function testViewer(browser, origin) {
     await click("#prev");
     await click("#next");
     assert(!requests.some((s) => s.includes("stockfish")));
+    const london = parsePGN("1. d4 d5 2. Bf4 Nf6 3. Nf3 *");
+    const project = showOpenings => projectMarkdown(projectData({
+      ...london, selected: london.root, options: { showOpenings, exportOpenings: !showOpenings },
+    }));
+    await paste(project(true));
+    assert.deepEqual(await p.locator(".opening-note").allTextContents(), [
+      "[A40] — Queen's Pawn Game",
+      "[D00] — Queen's Pawn Game",
+      "[D00] — Queen's Pawn Game: Accelerated London System",
+      "[D02] — Queen's Pawn Game: London System",
+    ]);
+    assert.equal(await p.locator("#book .move").nth(1).innerText(), "1... d5");
+    await click("#options");
+    await p.uncheck("#showOpenings");
+    await click("#settings .close");
+    await p.locator(".opening-note").first().waitFor({state:"detached"});
+    await reload();
+    assert.equal(await p.locator(".opening-note").count(), 0);
+    await paste(project(false));
+    assert.equal(await p.locator(".opening-note").count(), 0);
+    await paste("1. d4 {[A40] — Queen's Pawn Game} d5 (1... Nf6) *");
+    await click("#options");
+    await p.check("#showOpenings");
+    await click("#settings .close");
+    await p.waitForSelector("details .opening-note");
+    assert.equal((await p.innerText("#book")).split("[A40]").length, 2);
+    await click("#options");
+    await p.check("#hide");
+    await click("#settings .close");
+    await p.locator(".opening-note").first().waitFor({state:"detached"});
+    await click("#options");
+    await p.uncheck("#hide");
+    await p.uncheck("#showOpenings");
+    await click("#settings .close");
     const game = parsePGN("1. e4 (1. d4) e5 *");
     const selected = game.root.children[1];
     selected.marker = { caption: "Central control", arrows: "d4e5" };

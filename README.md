@@ -177,6 +177,8 @@ The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). 
 
 ## ChessViewer
 
+**Options → Reading → Show opening names in move list** adds italic ECO labels after moves, including variations. ChessPGNMarkdown uses the project’s display preference on import. A Viewer override follows the saved session without editing the file. Plain PGNs start with inline labels off until enabled. The header still identifies the opening. Hide annotations hides both.
+
 Choose ChessViewer in the navigation or open `chessviewer.html` directly. The build also creates `dist/ChessViewer.html` for offline reading.
 
 ChessViewer remembers the last imported PGN or project and the selected game, move, orientation and collapsed variations. This local IndexedDB session is separate from editor drafts. On shared devices use **File → Clear Session** before leaving. It returns to the example without changing preferences. Keep your original files, since browser storage may be unavailable or cleared.
