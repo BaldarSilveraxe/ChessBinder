@@ -3657,6 +3657,8 @@
       throw error2;
     }
   }
+  var ScoreTimeout = class extends Error {
+  };
   function stockfish() {
     const worker = createWorker();
     let cancel, closed = false;
@@ -3664,13 +3666,16 @@
       return new Promise((resolve, reject) => {
         if (closed) return reject(Error("Stopped"));
         let score;
-        const timer = setTimeout(() => cancel(), 6e4);
-        function finish(value) {
+        const timer = setTimeout(
+          () => finish(null, new ScoreTimeout("Stockfish timed out")),
+          6e4
+        );
+        function finish(value, error2) {
           clearTimeout(timer);
           cancel = null;
-          worker.onmessage = null;
+          worker.onmessage = worker.onerror = null;
           if (value) resolve(value);
-          else reject(Error("Stockfish did not return a score"));
+          else reject(error2 || Error("Stockfish did not return a score"));
         }
         cancel = () => finish(null);
         worker.onerror = () => finish(null);
@@ -3701,6 +3706,57 @@
         cancel?.();
         worker.terminate();
         worker.revoke?.();
+      }
+    };
+  }
+
+  // src/evaluator.mjs
+  function evaluator(cache2 = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
+    const skipped = /* @__PURE__ */ new WeakSet();
+    let worker, stopped = false;
+    function check() {
+      if (stopped) throw Error("Review stopped");
+    }
+    async function score(node3, depth = 12) {
+      check();
+      if (skipped.has(node3)) return null;
+      const saved = cache2.get(node3) || {};
+      if (saved[depth]) return saved[depth];
+      if (!worker) {
+        worker = factory();
+        await worker.start();
+        check();
+      }
+      try {
+        const value = await worker.score(node3.fen, depth);
+        check();
+        saved[depth] = value;
+        cache2.set(node3, saved);
+        return value;
+      } catch (error2) {
+        if (stopped || !(error2 instanceof ScoreTimeout)) throw error2;
+        worker.stop();
+        worker = null;
+        skipped.add(node3);
+        return null;
+      }
+    }
+    async function compare(node3, depth) {
+      const before = await score(node3.parent, depth);
+      if (!before) return void 0;
+      const after = await score(node3, depth);
+      return after ? assessment(before, after) : void 0;
+    }
+    return {
+      score,
+      async evaluate(node3) {
+        const result = await compare(node3, 12);
+        return borderline(result) ? compare(node3, 15) : result;
+      },
+      stop() {
+        stopped = true;
+        worker?.stop();
+        worker = null;
       }
     };
   }
@@ -3751,35 +3807,24 @@
       let engine;
       try {
         progress.textContent = "Loading engine\u2026";
-        job = engine = stockfish();
-        await engine.start();
-        async function score(n, depth) {
-          const saved = cache2.get(n) || {};
-          if (saved[depth]) return saved[depth];
-          const score2 = await engine.score(n.fen, depth);
-          if (job === engine) {
-            saved[depth] = score2;
-            cache2.set(n, saved);
-          }
-          return score2;
-        }
-        async function evaluate(n, depth) {
-          return assessment(await score(n.parent, depth), await score(n, depth));
-        }
+        job = engine = evaluator(cache2);
+        let skipped = 0;
         let done = 0;
         for (const n of nodes) {
           if (job !== engine) return;
           if (!results.has(n)) {
             progress.textContent = "Review " + done + "/" + nodes.length;
-            let result = await evaluate(n, 12);
-            if (borderline(result)) result = await evaluate(n, 15);
+            const result = await engine.evaluate(n);
             if (job !== engine) return;
-            results.set(n, result);
-            draw(n);
+            if (result === void 0) skipped++;
+            else {
+              results.set(n, result);
+              draw(n);
+            }
           }
           done++;
         }
-        progress.textContent = "Review complete";
+        progress.textContent = skipped ? "Review complete \xB7 " + skipped + " skipped" : "Review complete";
       } catch {
         if (job === engine) {
           progress.textContent = "Engine unavailable";

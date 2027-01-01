@@ -83,6 +83,7 @@ function createWorker() {
 
 // One outstanding command at a time. Discard PVs and best moves; the
 // interface receives only the completed score for the position.
+export class ScoreTimeout extends Error {}
 export function stockfish() {
   const worker = createWorker();
   let cancel,
@@ -91,13 +92,16 @@ export function stockfish() {
     return new Promise((resolve, reject) => {
       if (closed) return reject(Error("Stopped"));
       let score;
-      const timer = setTimeout(() => cancel(), 60000);
-      function finish(value) {
+      const timer = setTimeout(
+        () => finish(null, new ScoreTimeout("Stockfish timed out")),
+        60000,
+      );
+      function finish(value, error) {
         clearTimeout(timer);
         cancel = null;
-        worker.onmessage = null;
+        worker.onmessage = worker.onerror = null;
         if (value) resolve(value);
-        else reject(Error("Stockfish did not return a score"));
+        else reject(error || Error("Stockfish did not return a score"));
       }
       cancel = () => finish(null);
       worker.onerror = () => finish(null);

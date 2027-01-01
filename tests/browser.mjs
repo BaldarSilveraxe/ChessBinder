@@ -141,6 +141,9 @@ try {
     await page.click('nav a[href="#viewer"]');
     await viewer.locator("#caption").waitFor();
     assert.equal(await viewer.locator("#caption").innerText(), "1. d4");
+    await page.reload();
+    await viewer.locator("#caption").waitFor();
+    assert.equal(await viewer.locator("#caption").innerText(), "1. d4");
     await page.click('nav a[href="#about"]');
     const about = page.frameLocator('iframe[title="About — ChessBinder"]');
     assert.match(

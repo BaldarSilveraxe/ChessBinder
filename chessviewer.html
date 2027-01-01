@@ -8,9 +8,15 @@
   </head>
   <body>
     <header>
-      <strong><a id="home" href="index.html#viewer">♞ ChessViewer</a></strong
-      ><button id="open">Open file</button
-      ><input hidden id="file" type="file" accept=".pgn,.md,.txt" /><button
+      <strong><a id="home" href="index.html#viewer">♞ ChessViewer</a></strong>
+      <details id="fileMenu">
+        <summary>File</summary>
+        <div>
+          <button id="open">Open file…</button
+          ><button id="clearSession">Clear Session</button>
+        </div>
+      </details>
+      <input hidden id="file" type="file" accept=".pgn,.md,.txt" /><button
         id="paste"
       >
         Paste PGN</button
@@ -83,6 +89,7 @@
         </div>
         <div id="book" tabindex="0" aria-label="Game notation"></div>
         <footer>
+          <span id="storageWarning" role="alert" hidden></span>
           <span id="status" role="status"></span
           ><button id="edit">Open in ChessAnnotator ↗</button>
         </footer>

@@ -141,7 +141,8 @@ The suite version comes from `package.json`, independent of each editor’s vers
 | src/history.mjs | History and autosave serialization cache |
 | src/storage.mjs and src/recovery.mjs | Autosave conflict protection and backup management |
 | src/export.mjs and src/constants.mjs | Printing, downloads and defaults |
-| src/engine.mjs and src/review.mjs | Local UCI worker, score comparison, scope and review controls |
+| src/engine.mjs, src/evaluator.mjs, src/viewer-engine.mjs and src/review.mjs | Local UCI worker, score comparison, scope and review controls |
+| src/viewer-session.mjs | Viewer-only collection and reading position storage |
 | build.mjs | Bundling and offline packaging |
 
 The editors import shared modules directly. Board and move tree views live in src/board.mjs and src/tree-view.mjs. ChessAnnotator calls `parent.appendStudy`. The shell confirms the request, loads ChessMarkdown if necessary and calls its `appendStudyText` function. An unavailable editor produces a warning. The shell retains open frames so switching tools preserves active work.
@@ -176,6 +177,10 @@ The separate engine is distributed under [GPLv3](vendor/stockfish/Copying.txt). 
 ## ChessViewer
 
 Choose ChessViewer in the navigation or open `chessviewer.html` directly. The build also creates `dist/ChessViewer.html` for offline reading.
+
+ChessViewer remembers the last imported PGN or project and the selected game, move, orientation and collapsed variations. This local IndexedDB session is separate from editor drafts. On shared devices use **File → Clear Session** before leaving. It returns to the example without changing preferences. Keep your original files, since browser storage may be unavailable or cleared.
+
+Both reviewers use the same local evaluator. If a position times out, the worker restarts for the next search. Comparisons requiring that score are skipped. A fresh review can retry them.
 
 Open or paste PGN or ChessPGNMarkdown. Use Left and Right to step through moves, Home to start over and End to reach the end of the current line. Click a move to enter a variation. At its end, press Right once to show the return cue and again to return to the move it replaced. Left dismisses the cue. Click ↩ in the notation to return immediately. Nested variations return one level at a time. Left retraces your steps. Diagram references open independently of the replay board. The hosted viewer can send a copy of the current game to ChessAnnotator through its standard file-open confirmation. The offline viewer downloads that copy instead.
 
