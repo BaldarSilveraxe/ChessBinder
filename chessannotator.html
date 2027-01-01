@@ -16,21 +16,22 @@
         <details>
           <summary>File</summary>
           <div class="menu">
-            <button data-action="new">New collection</button>
-            <button data-action="add-game">Add blank game</button>
-            <button data-action="remove-game" disabled>Remove current game</button>
-            <button data-action="open">Open PGN / ChessPGNMarkdown…</button>
+            <button data-action="new">New Study</button>
+            <button data-action="open">Open Study or PGN…</button>
+            <button data-action="save-project" data-project-label="Save Study (.cbpgn)" title="Keep all games, diagrams, annotations and continuations">Save Study (.cbpgn)</button>
+            <hr />
             <button data-action="paste-pgn">Paste PGN…</button>
             <button data-action="append-pgn">Append PGN file…</button>
+            <button data-action="add-game">Add blank game</button>
+            <button data-action="remove-game" disabled>Remove current game</button>
             <button data-action="headers">Edit game headers…</button>
             <hr />
-            <button data-action="save-pgn" data-current-label="Save Annotated PGN" data-ellipsis="true">Save Annotated PGN…</button>
-            <button data-action="save-raw-pgn" data-current-label="Save Raw PGN" data-ellipsis="true">Save Raw PGN…</button>
-            <button data-action="save-all-pgn" data-multi-only hidden>Save Annotated PGN — all games…</button>
-            <button data-action="save-all-raw-pgn" data-multi-only hidden>Save Raw PGN — all games…</button>
-            <button data-action="save-project" data-project-label="Save ChessPGNMarkdown" data-ellipsis="true">Save ChessPGNMarkdown…</button>
-            <button data-action="save-md" data-current-label="Save ChessMarkdown" data-ellipsis="true">Save ChessMarkdown…</button>
-            <button data-action="save-pdf" data-current-label="Save PDF" data-ellipsis="true">Save PDF…</button>
+            <button data-action="save-md" data-current-label="Export Document (.cbmd)">Export Document (.cbmd)</button>
+            <button data-action="save-pgn" data-current-label="Export Annotated PGN">Export Annotated PGN</button>
+            <button data-action="save-raw-pgn" data-current-label="Export Raw PGN">Export Raw PGN</button>
+            <button data-action="save-all-pgn" data-multi-only hidden>Export Annotated PGN — all games</button>
+            <button data-action="save-all-raw-pgn" data-multi-only hidden>Export Raw PGN — all games</button>
+            <button data-action="save-pdf" data-current-label="Export PDF" data-ellipsis="true">Export PDF…</button>
             <hr />
             <button data-action="demo">Load example game</button
             ><button data-action="manage-backups">Manage recovery backups…</button
@@ -115,7 +116,7 @@
               Download recovery data</button
             ><button id="resume-autosave" data-action="resume-autosave" hidden>
               Use current game and resume autosave…</button
-            ><button data-action="save-project">Save current project</button>
+            ><button data-action="save-project">Save Study (.cbpgn)</button>
           </div>
         </aside>
         <div class="collection-bar" id="collection-bar" hidden>
@@ -282,19 +283,19 @@
                   <button data-action="copy-all-raw-pgn" data-multi-only hidden>Raw PGN — all games</button>
                 </div>
               </details>
-              <details class="output-menu save-menu">
-                <summary>Save</summary>
+              <details class="output-menu">
+                <summary>Export</summary>
                 <div class="menu">
-                  <button data-action="save-md" data-current-label="ChessMarkdown (.md)">ChessMarkdown (.md)</button>
-                  <button data-action="save-project" data-project-label="ChessPGNMarkdown (.chesspgn.md)">ChessPGNMarkdown (.chesspgn.md)</button>
+                  <button data-action="save-md" data-current-label="Document (.cbmd)">Document (.cbmd)</button>
+                  <button data-action="save-pgn" data-current-label="Annotated PGN">Annotated PGN</button>
+                  <button data-action="save-raw-pgn" data-current-label="Raw PGN">Raw PGN</button>
                   <button data-action="save-pdf" data-current-label="PDF" data-ellipsis="true">PDF…</button>
                   <hr data-multi-only hidden />
-                  <button data-action="save-pgn" data-multi-only hidden>Annotated PGN — current game</button>
                   <button data-action="save-all-pgn" data-multi-only hidden>Annotated PGN — all games</button>
-                  <button data-action="save-raw-pgn" data-multi-only hidden>Raw PGN — current game</button>
                   <button data-action="save-all-raw-pgn" data-multi-only hidden>Raw PGN — all games</button>
                 </div>
               </details>
+              <button class="save-study" data-action="save-project" title="Download the entire study (.cbpgn)">Save Study</button>
             </div>
           </div>
           <div class="output-tabs" role="tablist" aria-label="Output format">
@@ -372,7 +373,7 @@
       id="print-document"
       aria-hidden="true"
     ></article>
-    <input type="file" id="file" accept=".pgn,.cbpgn,.txt,.json,.md" hidden />
+    <input type="file" id="file" accept=".cbpgn,.pgn,.md,.txt,.json" hidden />
     <input type="file" id="append-file" accept=".pgn,.txt" hidden />
     <dialog id="promotion" aria-labelledby="promotion-heading">
       <h2 id="promotion-heading">Promote pawn</h2>
@@ -382,7 +383,7 @@
     <dialog id="backup-manager" aria-labelledby="backup-title">
       <h2 id="backup-title">Recovery backups</h2>
       <p id="backup-summary"></p>
-      <p>ChessAnnotator keeps separate copies when a saved project conflicts or cannot be opened. The newest backup and any copy protecting an active recovery cannot be deleted here.</p>
+      <p>ChessAnnotator keeps separate copies when a saved study conflicts or cannot be opened. The newest backup and any copy protecting an active recovery cannot be deleted here.</p>
       <ul id="backup-list"></ul>
       <p id="backup-warning" role="alert"></p>
       <form method="dialog" class="actions"><button>Close</button></form>
@@ -534,7 +535,7 @@
         <strong>Annotations → Result</strong> on a mainline move to set or
         move the marker. Select it again to remove it. The outcome follows
         the game headers. Play on to add a “Had the game continued…” line.
-        Save ChessPGNMarkdown to keep this analysis. Raw and annotated PGN
+        Save the study (.cbpgn) to keep this analysis. Raw and annotated PGN
         stop at the marker. Removing it includes those moves in PGN again.
       </p>
       <p>
@@ -548,20 +549,21 @@
         after a move reaches a new named position. The line is read-only and
         separate from your notes. Include opening names in exports adds these
         comments to annotated PGN, ChessMarkdown and print, independently of
-        the display setting. Raw PGN, project annotations and headers stay unchanged.
+        the display setting. Raw PGN, study annotations and headers stay unchanged.
       </p>
       <p>
         Options → Spell check comments enables native browser spelling
         suggestions for the before- and after-move comments.
         Use the comment tabs to switch between the two independent comments.
         To edit an existing diagram, click its FEN marker in the move tree.
-        Save ChessPGNMarkdown (.chesspgn.md) to preserve the entire collection,
+        Choose File → Save Study (.cbpgn) to preserve the entire collection,
         all diagram markers and each game's editing position.
-        Copy or save current-game/all-games PGN from the menus. ChessMarkdown
-        and PDF remain focused on the current game. Older .cbpgn projects can still be opened. Browser
-        autosave is a convenience, not a replacement for saving a native project
+        Export PGN for the current game or all games. Export Document (.cbmd) for ChessMarkdown
+        or export PDF. Both the document
+        and PDF remain focused on the current game. Older .chesspgn.md and JSON studies still open. Browser
+        autosave is a convenience, not a replacement for saving a study
         file. Before upgrading to a differently named local HTML file or
-        switching browsers, save your project and reopen it in the new copy,
+        switching browsers, save your study and reopen it in the new copy,
         because browser storage may not carry across.
       </p>
       <p>
@@ -569,10 +571,10 @@
         Annotated PGN includes comments, NAGs and variations; Raw PGN is the
         clean mainline. Neither includes publishing diagram markers. PDF uses
         the browser’s Save as PDF print dialog. Standard chess only.
-        Collections accept up to 1,000 games; PGN import is limited to 5 MB
+        Collections accept up to 1,000 games; PGN import is limited to 20 MB
         (2 MB per game). Optional local analysis is available under Options → Engine. Diagram marks are set via the
         marker dialog. Autosave errors are shown in the header; a damaged or
-        externally changed saved project is protected until you explicitly
+        externally changed saved study is protected until you explicitly
         resume autosaving.
       </p>
       <p>

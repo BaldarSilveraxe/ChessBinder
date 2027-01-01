@@ -1,3 +1,4 @@
+import {testFiles} from "./file-flow.mjs";
 import {testViewer} from "./viewer.mjs";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -700,6 +701,7 @@ try {
     await page.close();
   }
   await testViewer(browser,origin);
+  await testFiles(browser,origin);
 } finally {
   await browser.close();
   server.close();

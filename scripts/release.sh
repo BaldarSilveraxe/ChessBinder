@@ -22,5 +22,5 @@ if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
 fi
 gh release create "$tag" --target "$(git rev-parse HEAD)" \
   --title "ChessBinder $version" \
-  --notes "Open ChessBinder.html for the complete offline suite or ChessViewer.html for the standalone reader. Extract ChessBinder-Samples.zip to try the London System game, project and lesson." \
+  --notes "Open ChessBinder.html for the complete offline suite or ChessViewer.html for the standalone reader. Extract ChessBinder-Samples.zip to try the London System game (.pgn), study (.cbpgn) and lesson (.cbmd)." \
   dist/ChessBinder.html dist/ChessViewer.html dist/ChessBinder-Samples.zip

@@ -13,11 +13,11 @@
       <details id="fileMenu">
         <summary>File</summary>
         <div>
-          <button id="open">Open file…</button
+          <button id="open">Open Study or PGN…</button
           ><button id="clearSession">Clear Session</button>
         </div>
       </details>
-      <input hidden id="file" type="file" accept=".pgn,.md,.txt" /><button
+      <input hidden id="file" type="file" accept=".cbpgn,.pgn,.md,.txt,.json" /><button
         id="paste"
       >
         Paste PGN</button
@@ -102,8 +102,8 @@
       <h2>Paste a game</h2>
       <textarea
         id="source"
-        aria-label="PGN or ChessPGNMarkdown"
-        placeholder="PGN or ChessPGNMarkdown"
+        aria-label="PGN or ChessBinder study (.cbpgn)"
+        placeholder="PGN or ChessBinder study (.cbpgn)"
         rows="10"
       ></textarea>
       <p id="error" role="alert"></p>

@@ -1,9 +1,7 @@
+import { openGames, readFile, studyFiles } from "./formats.mjs";
 import { visibleComment } from "./shared/pgn-comments.mjs";
 import { EXAMPLE } from "./constants.mjs";
-import { parsePGNCollection } from "./pgn-parser.mjs";
 import {
-  parseProjectMarkdown,
-  validateCollection,
   projectMarkdown,
   projectData,
 } from "./project.mjs";
@@ -41,7 +39,7 @@ if (self !== top) {
 const book = $("book");
 const progress = reviewProgress($("reviewProgress"));
 let games, game, current, black, opts, review;
-let projectOpenings;
+let projectOpenings, studyOptions;
 const trail = [];
 const nodes = new Map();
 const prefKey = "chessViewer.settings.1";
@@ -117,14 +115,9 @@ function remember() {
   };
   session?.save({ activeIndex, positions, showOpenings: opts.showOpenings });
 }
-async function read(text, example = false, bookmark = null) {
-  const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
-  if (text.length > (project ? 20000000 : 5000000))
-    throw Error("File too large.");
-  const data = project ? parseProjectMarkdown(text) : null;
-  const collection = project
-    ? validateCollection(data)
-    : { games: parsePGNCollection(text), activeGame: 0 };
+async function read(text, example = false, bookmark = null, name = "") {
+  const collection = openGames(text, name);
+  const { data } = collection;
   if (!collection.games.length) throw Error("No games found.");
   if (!restoring && session) {
     document.body.inert = true;
@@ -136,6 +129,7 @@ async function read(text, example = false, bookmark = null) {
   }
   // A project supplies the initial display setting. A reader's override
   // stays with its bookmark and never changes the imported project.
+  studyOptions = data?.options;
   projectOpenings = typeof data?.options?.showOpenings === "boolean"
     ? data.options.showOpenings : undefined;
   $("showOpenings").checked = typeof bookmark?.showOpenings === "boolean"
@@ -220,13 +214,13 @@ $("open").onclick = () => {
   menu.open = false;
   $("file").click();
 };
+$("file").accept = studyFiles;
 $("file").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f) return;
   try {
-    if (f.size > 20000000) throw Error("File exceeds 20 MB.");
-    await read(await f.text());
+    await read(await readFile(f), false, null, f.name);
   } catch (err) {
     alert(err.message);
   }
@@ -578,10 +572,11 @@ $("edit").onclick = () => {
       ...game,
       selected: current,
       orientation: black ? "black" : "white",
+      options: studyOptions,
       filename: "viewer",
     }),
   );
-  const name = "viewer.chesspgn.md";
+  const name = "viewer.cbpgn";
   const fallback = () => {
     downloadFile(body, name);
     $("status").textContent = "Open the download in ChessAnnotator.";

@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export async function testFiles(browser, origin) {
+  for (const url of [
+    origin,
+    pathToFileURL(resolve("dist/ChessBinder.html")).href,
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 1366, height: 768 },
+    });
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("dialog", (d) =>
+      d.type() === "prompt" ? d.accept("London.md") : d.accept(),
+    );
+    await page.goto(url);
+    async function tool(name) {
+      await page.click('nav a[href="#' + name.toLowerCase() + '"]');
+      return page.frameLocator(
+        'iframe[title="Chess' + name + ' — ChessBinder"]',
+      );
+    }
+    async function download(button, name) {
+      const pending = page.waitForEvent("download");
+      await button.click();
+      const file = await pending;
+      assert.equal(file.suggestedFilename(), name);
+      return {
+        name,
+        mimeType: "text/plain",
+        buffer: await readFile(await file.path()),
+      };
+    }
+    const a = await tool("Annotator");
+    await a
+      .locator("#file")
+      .setInputFiles({
+        name: "London.chesspgn.md",
+        mimeType: "text/plain",
+        buffer: await readFile("dist/samples/London.cbpgn"),
+      });
+    await a.locator("#docname").filter({ hasText: "London" }).waitFor();
+    const study = await download(a.locator(".save-study"), "London.cbpgn");
+    await a
+      .locator(".output-menu summary")
+      .filter({ hasText: "Export" })
+      .click();
+    const lesson = await download(
+      a.locator('.output-menu [data-action="save-md"]'),
+      "London.cbmd",
+    );
+    await a
+      .locator("#file")
+      .setInputFiles({ ...study, name: "Reopened.cbpgn" });
+    await a.locator("#docname").filter({ hasText: "Reopened" }).waitFor();
+    const viewer = await tool("Viewer");
+    await viewer.locator("#file").setInputFiles(study);
+    await viewer.locator("#book .ref").nth(2).waitFor({ state: "attached" });
+    const m = await tool("Markdown");
+    await m.locator("#load").setInputFiles(lesson);
+    const source = m.locator("#source");
+    const waitFor = async (text) =>
+      source.evaluate(
+        (el, s) =>
+          new Promise((ok, fail) => {
+            const started = Date.now();
+            function check() {
+              if (el.value.includes(s)) ok();
+              else if (Date.now() - started > 8000) fail(Error(s));
+              else setTimeout(check, 40);
+            }
+            check();
+          }),
+        text,
+      );
+    await waitFor("How can White support d4?");
+    await source.fill("# Notes");
+    await m.locator("#importGames").setInputFiles(study);
+    await waitFor("How can White support d4?");
+    assert.match(await source.inputValue(), /^# Notes/);
+    assert.doesNotMatch(
+      await source.inputValue(),
+      /ChessPGNMarkdown|figurine: true/,
+    );
+    await m
+      .locator("#importGames")
+      .setInputFiles({
+        name: "more.pgn",
+        mimeType: "text/plain",
+        buffer: Buffer.from("1. e4 {My imported comment} *"),
+      });
+    await waitFor("My imported comment");
+    await m
+      .locator("summary")
+      .filter({ hasText: /^File$/ })
+      .click();
+    const saved = await download(m.locator("#save"), "London.cbmd");
+    assert.equal(saved.buffer.toString(), await source.inputValue());
+    await m
+      .locator("#load")
+      .setInputFiles({
+        name: "Old.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# Legacy document"),
+      });
+    await waitFor("Legacy document");
+    await m.locator("#load").setInputFiles(saved);
+    await waitFor("My imported comment");
+    assert.equal(await source.inputValue(), saved.buffer.toString());
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(url, "file workflow passed");
+  }
+}

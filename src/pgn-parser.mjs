@@ -1,3 +1,4 @@
+import { IMPORT_LIMIT } from "./limits.mjs";
 import { Chess } from "chess.js";
 import {
   MAX_COLLECTION_GAMES,
@@ -227,9 +228,9 @@ function parsePGN(input) {
 
 // Split a database without treating tag-like strings, result-like text in
 // comments, or variations as game boundaries. No Event tag is required.
-function splitPGNCollection(input, maxLength = 5000000) {
+function splitPGNCollection(input, maxLength = IMPORT_LIMIT) {
   if (typeof input !== "string" || input.length > maxLength)
-    throw Error("PGN collection exceeds the supported text size.");
+    throw Error("PGN collection exceeds the supported text size (20 MB maximum).");
   const s = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const games = [];
   let start = 0,

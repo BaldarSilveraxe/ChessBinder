@@ -103,7 +103,7 @@ function parseProjectMarkdown(text) {
     const m = lines[i].match(/^(`{3,})(pgn|chesspgn)\s*$/);
     if (!m) continue;
     if (Object.hasOwn(blocks, m[2]))
-      throw Error("Duplicate " + m[2] + " block in ChessPGNMarkdown.");
+      throw Error("Duplicate " + m[2] + " block in the ChessBinder study.");
     const body = [];
     let closed = false;
     while (++i < lines.length) {
@@ -118,7 +118,7 @@ function parseProjectMarkdown(text) {
   }
   if (!Object.hasOwn(blocks, "pgn") || !Object.hasOwn(blocks, "chesspgn"))
     throw Error(
-      "Expected a ChessPGNMarkdown project with pgn and chesspgn blocks, not a publishing .md document.",
+      "This study is missing its games or settings. Open publishing documents in ChessMarkdown.",
     );
   const meta = JSON.parse(blocks.chesspgn);
   if (
@@ -126,7 +126,7 @@ function parseProjectMarkdown(text) {
     meta.format !== "ChessPGNMarkdown" ||
     ![1, 2].includes(meta.version)
   )
-    throw Error("Unsupported ChessPGNMarkdown project version.");
+    throw Error("Unsupported ChessBinder study version.");
   return { ...meta, format: "ChessBinderPGN", pgn: blocks.pgn };
 }
 function validateProject(data) {
@@ -167,7 +167,7 @@ function validateCollection(data) {
     data.activeGame >= data.games.length
   )
     throw Error("Invalid ChessAnnotator collection format.");
-  const parsed = parsePGNCollection(data.pgn, 20000000);
+  const parsed = parsePGNCollection(data.pgn);
   if (parsed.length !== data.games.length)
     throw Error("Collection PGN and game metadata counts do not match.");
   const games = parsed.map((p, i) => {
