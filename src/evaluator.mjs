@@ -41,9 +41,17 @@ export function evaluator(cache = new WeakMap(), factory = stockfish) {
       return null;
     }
   }
-  async function compare(node, depth) {
+  async function compare(node, depth, confirming = false) {
     const before = await score(node.parent, depth);
     if (!before) return undefined;
+    // Independent searches can disagree even when the played move is best.
+    const move = node.move;
+    if (
+      confirming &&
+      move &&
+      before.bestMove === move.from + move.to + (move.promotion || "")
+    )
+      return null;
     const after = await score(node, depth);
     // null means a completed assessment without a loss. undefined means
     // the comparison could not be made, including at confirmation depth.
@@ -57,7 +65,7 @@ export function evaluator(cache = new WeakMap(), factory = stockfish) {
       if (result === undefined) return undefined;
       // Include near misses and mate transitions. Never publish a first pass.
       if (!meets(result, threshold - 20)) return null;
-      return compare(node, confirm);
+      return compare(node, confirm, true);
     },
     stop() {
       stopped = true;

@@ -89,8 +89,8 @@ function createWorker() {
   }
 }
 
-// One outstanding command at a time. Discard PVs and best moves; the
-// interface receives only the completed score for the position.
+// Cache the final UCI move alongside the score for internal review only.
+// Ignore intermediate principal variations and any ponder move.
 export class ScoreTimeout extends Error {}
 export function stockfish() {
   const worker = createWorker();
@@ -118,7 +118,13 @@ export function stockfish() {
         const m = line.match(/\bscore (cp|mate) (-?\d+)/);
         if (m && !/upperbound|lowerbound/.test(line))
           score = { [m[1]]: Number(m[2]) };
-        if (line.startsWith(done)) finish(done === "bestmove" ? score : true);
+        if (!line.startsWith(done)) return;
+        if (done !== "bestmove") return finish(true);
+        const best = line.match(
+          /^bestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)(?:\s|$)/,
+        );
+        if (score && best) score.bestMove = best[1];
+        finish(score);
       };
       worker.postMessage(command);
     });
