@@ -125,3 +125,22 @@ test("Deep rechecks the inclusive 20 cp margin, large losses and mates", async (
     engine.stop();
   }
 });
+
+test("Only the confirmation choice suppresses a diamond, including the promotion piece", async () => {
+  const engine = evaluator(new WeakMap(), () => ({
+    start() {},
+    stop() {},
+    score(fen, depth) {
+      return fen === "root"
+        ? { cp: 100, bestMove: depth === 18 ? "a7a8q" : "a7a8n" }
+        : { cp: -20 };
+    },
+  }));
+  const promote = (promotion) => ({
+    ...a,
+    move: { from: "a7", to: "a8", promotion },
+  });
+  assert.equal((await engine.evaluate(promote("q"))).cp, 80);
+  assert.equal(await engine.evaluate(promote("n")), null);
+  engine.stop();
+});

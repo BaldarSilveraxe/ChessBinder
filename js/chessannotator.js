@@ -3727,7 +3727,13 @@
           const m = line.match(/\bscore (cp|mate) (-?\d+)/);
           if (m && !/upperbound|lowerbound/.test(line))
             score = { [m[1]]: Number(m[2]) };
-          if (line.startsWith(done)) finish(done === "bestmove" ? score : true);
+          if (!line.startsWith(done)) return;
+          if (done !== "bestmove") return finish(true);
+          const best = line.match(
+            /^bestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)(?:\s|$)/
+          );
+          if (score && best) score.bestMove = best[1];
+          finish(score);
         };
         worker.postMessage(command);
       });
@@ -3786,9 +3792,12 @@
         return null;
       }
     }
-    async function compare(node3, depth) {
+    async function compare(node3, depth, confirming = false) {
       const before = await score(node3.parent, depth);
       if (!before) return void 0;
+      const move = node3.move;
+      if (confirming && move && before.bestMove === move.from + move.to + (move.promotion || ""))
+        return null;
       const after = await score(node3, depth);
       return after ? assessment(before, after) : void 0;
     }
@@ -3799,7 +3808,7 @@
         const result = await compare(node3, initial);
         if (result === void 0) return void 0;
         if (!meets(result, threshold - 20)) return null;
-        return compare(node3, confirm2);
+        return compare(node3, confirm2, true);
       },
       stop() {
         stopped = true;
