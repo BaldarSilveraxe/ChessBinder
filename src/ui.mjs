@@ -1,4 +1,5 @@
-import { openGames, readFile, studyFiles } from "./formats.mjs";
+import "./file-menu.mjs";
+import { openGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
 import { visibleComment, editComment } from "./shared/pgn-comments.mjs";
 import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
@@ -963,6 +964,8 @@ function action(a) {
       changed("Example loaded.");
       break;
     case "open":
+    case "import-pgn":
+      $("file").accept = a === "open" ? studyFiles : pgnFiles;
       $("file").click();
       break;
     case "paste-pgn":

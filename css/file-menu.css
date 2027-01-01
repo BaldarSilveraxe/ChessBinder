@@ -1,0 +1,60 @@
+details > .file-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: var(--menu-offset, 0px);
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(324px, 94vw);
+  min-width: 0;
+  max-height: var(--menu-height, 72dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid #d2dce4;
+  border-radius: 7px;
+  background: white;
+  box-shadow: 0 8px 25px #15263830;
+  text-align: left;
+}
+.file-panel .file-group {
+  display: block;
+  padding: 6px 10px 3px;
+  color: #13685f;
+  font: 700 11px/1.3 system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.file-panel .file-group:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid #e5ebef;
+}
+details .file-panel button:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+  white-space: normal;
+  background: white;
+  color: #172e43;
+  font: 500 13px/1.35 system-ui, sans-serif;
+  cursor: pointer;
+}
+.file-panel button[data-ext]::after {
+  content: attr(data-ext);
+  margin-left: auto;
+  color: #596c7a;
+  font: 400 12px system-ui, sans-serif;
+}
+details .file-panel button:not([hidden]):is(:hover, :focus-visible):enabled {
+  background: #e3f1ef;
+}
+details .file-panel button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.file-panel [hidden] { display: none; }

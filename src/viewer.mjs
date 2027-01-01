@@ -1,4 +1,5 @@
-import { openGames, readFile, studyFiles } from "./formats.mjs";
+import "./file-menu.mjs";
+import { openGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
 import { visibleComment } from "./shared/pgn-comments.mjs";
 import { EXAMPLE } from "./constants.mjs";
 import {
@@ -210,7 +211,16 @@ $("clearSession").onclick = async () => {
     restoring = false;
   }
 };
-$("open").onclick = () => {
+$("pasteMenu").onclick = () => {
+  menu.open = false;
+  $("paste").click();
+};
+$("loadExample").onclick = async () => {
+  menu.open = false;
+  await read(EXAMPLE, true);
+};
+$("open").onclick = $("importPgn").onclick = (event) => {
+  $("file").accept = event.currentTarget.id === "open" ? studyFiles : pgnFiles;
   menu.open = false;
   $("file").click();
 };
@@ -610,7 +620,7 @@ async function initialize() {
   try {
     session = await openSession(storageWarning);
     const saved = await session.restore();
-    await read(saved.source?.text ?? EXAMPLE, !saved.source, saved.bookmark);
+    await read(saved.source?.text ?? EXAMPLE, !saved.source || saved.source.text === EXAMPLE, saved.bookmark);
   } catch {
     $("storageWarning").hidden = false;
     $("storageWarning").textContent =

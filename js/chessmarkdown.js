@@ -9062,7 +9062,8 @@
   }
 
   // src/formats.mjs
-  var studyFiles = ".cbpgn,.pgn,.md,.txt,.json";
+  var studyFiles = ".cbpgn,.md,.json";
+  var pgnFiles = ".pgn,.txt";
   async function readFile(file2) {
     if (file2.size > IMPORT_LIMIT) throw Error("File exceeds 20 MB.");
     return file2.text();
@@ -9719,7 +9720,7 @@
     "",
     "## Printing",
     "",
-    "Use **File \u2192 Print / Export PDF** to open the browser's printing dialog. Select the desired printer or choose the browser's Save as PDF option. Review the print preview before saving.",
+    "Use **File \u2192 Print / PDF** to open the browser's printing dialog. Select the desired printer or choose the browser's Save as PDF option. Review the print preview before saving.",
     "",
     "The diagrams are vector graphics, so they remain sharp when printed at different sizes. The book preview and PDF use the same type hierarchy, margins and page geometry. Browser print settings may affect the final layout and backgrounds.",
     "",
@@ -9728,7 +9729,7 @@
     "",
     "# 11. Application Controls",
     "",
-    "All commands are organized in six menus: File, Insert, Annotations, Layout, Options and Help. Use File \u2192 Print / Export PDF for publishing. Diagram and Layout commands insert after selected text without deleting it; Game Header and Moves wrap the selection. Standard Undo/Redo shortcuts apply to editor insertions on supported browsers.",
+    "All commands are organized in six menus: File, Insert, Annotations, Layout, Options and Help. Use File \u2192 Print / PDF for publishing. Diagram and Layout commands insert after selected text without deleting it; Game Header and Moves wrap the selection. Standard Undo/Redo shortcuts apply to editor insertions on supported browsers.",
     "",
     "| Control | Function |",
     "|---|---|",
@@ -9737,10 +9738,13 @@
     "| Insert \u2192 Compact Game Header | Inserts a concise header for a chess diagram. |",
     "| Insert \u2192 Moves Block | Inserts a chess move notation block. |",
     "| Layout \u2192 Page Break | Inserts a manual page break. |",
+    "| File \u2192 New Document | Starts a blank lesson. |",
+    "| File \u2192 Load Example | Restores the starter lesson. |",
     "| File \u2192 Open Document | Opens a .cbmd document or a legacy Markdown or text file. |",
-    "| File \u2192 Import Study or PGN | Appends all games from a .cbpgn study or .pgn file. Replaces the untouched example. |",
-    "| File \u2192 Save Document | Prompts for a filename and downloads the editable source document. |",
-    "| File \u2192 Print / Export PDF | Opens the browser print dialog. |",
+    "| File \u2192 Import Study | Adds every game from a .cbpgn study as lesson text, replacing an untouched example. |",
+    "| File \u2192 Import PGN | Adds every game from a .pgn file as lesson text, replacing an untouched example. |",
+    "| File \u2192 Save Document | Prompts for a filename and downloads the editable .cbmd document. |",
+    "| File \u2192 Print / PDF | Opens the browser print dialog. |",
     "| Help \u2192 Syntax Reference | Opens the built-in syntax reference, including publishing directives. |",
     "| Insert \u2192 Global Settings | Inserts front matter at the start, or moves to existing settings. |",
     "| Insert \u2192 Table of Contents / Endnote | Inserts the existing publication syntax. |",
@@ -11240,7 +11244,10 @@
         );
     };
     el("importGames").accept = studyFiles;
-    el("importFile").onclick = () => el("importGames").click();
+    el("importFile").onclick = el("importPgn").onclick = (event) => {
+      el("importGames").accept = event.currentTarget.id === "importFile" ? studyFiles : pgnFiles;
+      el("importGames").click();
+    };
     el("openFile").onclick = () => el("load").click();
     el("save").onclick = saveMarkdown;
     el("print").onclick = () => {
@@ -11299,6 +11306,12 @@
     };
     el("closeGuide").onclick = () => guide.close();
     guide.onclose = () => el("guidePages").replaceChildren();
+    el("newDocument").onclick = () => {
+      if (!confirmReplace()) return;
+      ++loadRequest;
+      replaceDocument("", "");
+      source.focus();
+    };
     el("loadStarter").onclick = () => {
       if (!confirmReplace()) return;
       ++loadRequest;

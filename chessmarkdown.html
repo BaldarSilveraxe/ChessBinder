@@ -8,24 +8,34 @@
 <link rel="stylesheet" href="css/chessmarkdown.css">
 <script src="vendor/markdown-it.min.js"></script>
 <link rel="stylesheet" href="css/moves.css">
-<link rel="stylesheet" href="css/annotations.css"></head>
+<link rel="stylesheet" href="css/annotations.css">
+    <link rel="stylesheet" href="css/file-menu.css" />
+  </head>
 <body>
 <header class="topbar">
   <div class="menu-row">
     <div class="brand"><span class="brand-mark" aria-hidden="true">♞</span> ChessMarkdown <span class="brand-version">v1.1.0</span></div>
     <nav class="menu-bar" aria-label="Application menus">
-      <details class="ui-menu"><summary>File</summary>
-        <div class="menu-panel">
-          <button id="loadStarter" type="button">Open Sample Lesson</button>
-          <button id="openFile" type="button">Open Document…</button>
-          <input type="file" id="load" accept=".cbmd,.md,.txt,text/markdown" hidden>
-          <button type="button" id="importFile" title="Append all games to your document">Import Study or PGN…</button>
-          <input type="file" id="importGames" hidden>
-          <button id="save" type="button">Save Document (.cbmd) <span class="menu-shortcut">Ctrl/⌘ S</span></button>
-          <hr class="menu-rule">
-          <button type="button" id="print">Print / Export PDF</button>
-        </div>
-      </details>
+      <details class="file-menu ui-menu">
+          <summary>File</summary>
+          <div class="file-panel menu-panel">
+            <span class="file-group">New</span>
+            <button type="button" id="newDocument">New Document</button>
+            <span class="file-group">Open</span>
+            <button type="button" id="openFile" data-ext=".cbmd">Open Document</button>
+            <span class="file-group">Import</span>
+            <button type="button" id="importPgn" data-ext=".pgn">Import PGN</button>
+            <button type="button" id="importFile" data-ext=".cbpgn">Import Study</button>
+            <span class="file-group">Save</span>
+            <button type="button" id="save" data-ext=".cbmd">Save Document</button>
+            <span class="file-group">Export</span>
+            <button type="button" id="print" data-ext=".pdf">Print / PDF</button>
+            <span class="file-group">Other</span>
+            <button type="button" id="loadStarter">Load Example</button>
+            <input type="file" id="load" accept=".cbmd,.md,.txt,text/markdown" hidden>
+            <input type="file" id="importGames" hidden>
+          </div>
+        </details>
       <details class="ui-menu"><summary>Insert</summary>
         <div class="menu-panel">
           <button type="button" id="insert">Chess Diagram</button>
@@ -220,6 +230,7 @@ footer:
   <h2>Page and Column Layout</h2>
   <p>Put <code>\twocolumn</code> or <code>\onecolumn</code> on its own line to start a page with that layout. The layout persists until changed. Two-column pages fill left to right. <code>\columnbreak</code> advances to the next column (or page). <code>\pagebreak</code> starts a new page in the current layout.</p>
   <h2 id="help-shortcuts">Keyboard Shortcuts</h2>
+  <p>File → New Document starts a blank lesson. Open Document resumes a .cbmd file. Import Study (.cbpgn) and Import PGN (.pgn) add every game as lesson text, replacing an untouched example. Save Document downloads the editable lesson. Print / PDF opens the browser print dialog. Load Example restores the starter lesson.</p>
   <p><b>Ctrl+S / Cmd+S:</b> Save Document (.cbmd). <b>Ctrl+P / Cmd+P:</b> Print. <b>Ctrl+Z / Cmd+Z:</b> Undo. <b>Tab in the editor:</b> Insert two spaces. <b>Shift+Tab:</b> Leave the editor. <b>Escape:</b> Close an open menu or help. In a menu, use Tab or the arrow keys to move between controls and Enter or Space to activate them.</p>
   <h2 id="help-about">About ChessMarkdown</h2>
   <p>ChessMarkdown v1.1.0 is a lightweight Markdown publishing application for chess documents, with FEN-to-SVG diagrams, game notation, and paginated print output. Chess piece artwork is embedded; Markdown rendering uses the embedded Markdown-it parser.</p>
