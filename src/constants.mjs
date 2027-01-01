@@ -12,7 +12,7 @@ const DEFAULT_TAGS = {
   Result: "*",
 };
 const EXAMPLE =
-  '[Event "Chess Binder example"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "Player One"]\n[Black "Player Two"]\n[Result "*"]\n[ECO "A45"]\n[Opening "London System"]\n\n1. d4 Nf6 2. Bf4 $1 {White develops the bishop outside the pawn chain.} (2. Nf3 d5 (2... g6) 3. Bf4) 2... d5 3. e3 e6 4. Nf3 c5 *';
+  '[Event "ChessBinder example"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "Player One"]\n[Black "Player Two"]\n[Result "*"]\n[ECO "A45"]\n[Opening "London System"]\n\n1. d4 Nf6 2. Bf4 $1 {White develops the bishop outside the pawn chain.} (2. Nf3 d5 (2... g6) 3. Bf4) 2... d5 3. e3 e6 4. Nf3 c5 *';
 const PUNCT = { "!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6 };
 const UNICODE = {
   "□": 7,

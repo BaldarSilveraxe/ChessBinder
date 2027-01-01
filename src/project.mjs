@@ -96,7 +96,7 @@ function validateProject(data) {
     typeof data.pgn !== "string" ||
     !Array.isArray(data.markers)
   )
-    throw Error("Invalid Chess Binder project format.");
+    throw Error("Invalid ChessBinder project format.");
   let p = parsePGN(data.pgn);
   let lost = attachMarkers(data.markers, p.root);
   if (lost) throw Error(lost + " project diagram marker(s) cannot be matched.");

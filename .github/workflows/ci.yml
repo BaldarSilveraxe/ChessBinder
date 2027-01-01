@@ -21,3 +21,37 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Package sample downloads
+        run: |
+          zip -j dist/ChessBinder-Samples.zip dist/samples/London.*
+          unzip -t dist/ChessBinder-Samples.zip
+          test -s dist/ChessBinder.html && test -s dist/ChessViewer.html
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        with:
+          name: chessbinder-downloads
+          path: |
+            dist/ChessBinder.html
+            dist/ChessViewer.html
+            dist/ChessBinder-Samples.zip
+          if-no-files-found: error
+  release:
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: chessbinder-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: chessbinder-downloads
+          path: dist
+      - name: Publish new suite versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release.sh

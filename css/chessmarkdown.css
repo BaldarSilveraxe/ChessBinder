@@ -1094,3 +1094,18 @@ button:hover {
     display: none !important;
   }
 }
+#guideReader {
+  width: min(94vw, 910px);
+  height: 92dvh;
+  background:#e9edf2;
+  padding:0;
+  border:none;
+  border-radius:10px;
+}
+#guideReader::backdrop { background:#102236aa }
+#guideReader .panel-heading { position:sticky;top:0;background:#14283c;gap:8px;z-index:5 }
+#guideReader b {margin-right:auto}
+#guideReader .diagram-toolbar {display:none}
+#guideReader .diagram {cursor:default}
+#refreshPreview {font-size:12px;letter-spacing:normal}
+.panel-heading:has(#refreshPreview:not([hidden])) .subtle {display:none}

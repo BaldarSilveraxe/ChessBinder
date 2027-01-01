@@ -91,6 +91,31 @@ try {
       .locator(name === "markdown" ? "#preview svg" : "#board svg")
       .first()
       .waitFor({ state: "attached", timeout: 5000 });
+    if(name==="markdown"){
+      const run=id=>solo.locator("#"+id).evaluate(b=>b.click())
+      const source=solo.locator("#source")
+      const starter=await source.inputValue()
+      assert.equal(await solo.locator("#preview .sheet").count(),2)
+      await run("manualPreview")
+      await source.fill("# Private notes")
+      await solo.waitForFunction(()=>localStorage.getItem("chessBinderDraftV1")==="# Private notes")
+      assert.equal(await solo.locator("#preview .sheet").count(),2)
+      await run("refreshPreview")
+      assert.match(await solo.innerText("#preview"),/Private notes/)
+      await run("readGuide")
+      assert((await solo.locator("#guidePages .sheet").count())>10)
+      await run("closeGuide")
+      assert.equal(await source.inputValue(),"# Private notes")
+      await run("manualPreview")
+      await solo.reload()
+      assert.equal(await source.inputValue(),"# Private notes")
+      solo.on("dialog",d=>d.accept())
+      await run("readGuide")
+      await run("loadGuide")
+      assert((await source.inputValue()).includes("ChessMarkdown User Guide"))
+      await run("loadStarter")
+      assert.equal(await source.inputValue(),starter)
+    }
     assert.equal(await solo.locator('[data-action^="send-"]').count(), 0);
     assert.deepEqual(errors, []);
     await solo.close();
@@ -391,20 +416,20 @@ try {
     const first = await source.inputValue();
     assert(
       first.startsWith("---\nfigurine:") &&
-        !first.includes("ChessMarkdown User Guide"),
+        !first.includes("Get the bishop out first"),
     );
     assert.match(
       await m.locator("#status").innerText(),
       /Game inserted on page 1/,
     );
     await source.press("Control+z");
-    assert((await source.inputValue()).includes("ChessMarkdown User Guide"));
+    assert((await source.inputValue()).includes("Get the bishop out first"));
     await editor("annotator");
     await action("send-position");
     assert((await source.inputValue()).startsWith("```chess"));
     await source.press("Control+z");
-    assert((await source.inputValue()).includes("ChessMarkdown User Guide"));
-    const edited = (await source.inputValue()) + "\nMy own notes\n";
+    assert((await source.inputValue()).includes("Get the bishop out first"));
+    const edited = (await source.inputValue()) + "\nMy own notes\n" + "\\pagebreak\nTest page\n".repeat(11);
     await source.fill(edited);
     await editor("annotator");
     await action("send-game");

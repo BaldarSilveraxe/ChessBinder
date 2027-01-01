@@ -8939,7 +8939,7 @@
     Black: "Black",
     Result: "*"
   };
-  var EXAMPLE = '[Event "Chess Binder example"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "Player One"]\n[Black "Player Two"]\n[Result "*"]\n[ECO "A45"]\n[Opening "London System"]\n\n1. d4 Nf6 2. Bf4 $1 {White develops the bishop outside the pawn chain.} (2. Nf3 d5 (2... g6) 3. Bf4) 2... d5 3. e3 e6 4. Nf3 c5 *';
+  var EXAMPLE = '[Event "ChessBinder example"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "Player One"]\n[Black "Player Two"]\n[Result "*"]\n[ECO "A45"]\n[Opening "London System"]\n\n1. d4 Nf6 2. Bf4 $1 {White develops the bishop outside the pawn chain.} (2. Nf3 d5 (2... g6) 3. Bf4) 2... d5 3. e3 e6 4. Nf3 c5 *';
   var PUNCT = { "!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6 };
   var UNICODE = {
     "\u25A1": 7,
@@ -9558,7 +9558,7 @@
   }
   function validateProject(data) {
     if (!data || data.format !== "ChessBinderPGN" || data.version !== 1 || typeof data.pgn !== "string" || !Array.isArray(data.markers))
-      throw Error("Invalid Chess Binder project format.");
+      throw Error("Invalid ChessBinder project format.");
     let p = parsePGN(data.pgn);
     let lost = attachMarkers(data.markers, p.root);
     if (lost) throw Error(lost + " project diagram marker(s) cannot be matched.");
