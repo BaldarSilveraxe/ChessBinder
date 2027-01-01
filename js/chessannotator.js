@@ -3629,8 +3629,19 @@
   function meets(result, threshold) {
     return !!result && (result.cp === void 0 || result.cp >= threshold);
   }
-  function borderline(result) {
-    return !!result && (result.cp === void 0 || thresholds.some((t) => Math.abs(result.cp - t) <= 10));
+  var reviewDepths = {
+    quick: [12, 15],
+    standard: [18, 20],
+    deep: [20, 22]
+  };
+  function setupDepth(select, saved) {
+    for (const [name, [initial, confirm2]] of Object.entries(reviewDepths)) {
+      const label = name[0].toUpperCase() + name.slice(1);
+      select.add(
+        new Option(label + " (" + initial + " / " + confirm2 + ")", name)
+      );
+    }
+    select.value = Object.hasOwn(reviewDepths, saved) ? saved : "standard";
   }
   function createWorker() {
     const packed = document.getElementById("packed-engine");
@@ -3749,9 +3760,12 @@
     }
     return {
       score,
-      async evaluate(node3) {
-        const result = await compare(node3, 12);
-        return borderline(result) ? compare(node3, 15) : result;
+      async evaluate(node3, mode = "standard", threshold = 50) {
+        const [initial, confirm2] = reviewDepths[mode];
+        const result = await compare(node3, initial);
+        if (result === void 0) return void 0;
+        if (!meets(result, threshold - 20)) return null;
+        return compare(node3, confirm2);
       },
       stop() {
         stopped = true;
@@ -3764,7 +3778,7 @@
   // src/review.mjs
   var key2 = "chessBinder.review.v1";
   function createReview($2) {
-    const enabled = $2("review-enabled"), threshold = $2("review-threshold"), scope = $2("review-scope"), progress = $2("review-progress");
+    const enabled = $2("review-enabled"), threshold = $2("review-threshold"), depth = $2("review-depth"), scope = $2("review-scope"), progress = $2("review-progress");
     for (const cp of thresholds)
       threshold.add(new Option((cp / 100).toFixed(2) + " pawns", String(cp)));
     let prefs = {};
@@ -3772,13 +3786,15 @@
       prefs = JSON.parse(localStorage.getItem(key2)) || {};
     } catch {
     }
+    setupDepth(depth, prefs.depth);
     enabled.checked = prefs.enabled === true;
     threshold.value = String(
       thresholds.includes(prefs.threshold) ? prefs.threshold : 50
     );
     scope.value = ["main", "all", "variation"].includes(prefs.scope) ? prefs.scope : "main";
     let root2, selected2, job, sequence = [], buttons = /* @__PURE__ */ new Map();
-    const cache2 = /* @__PURE__ */ new WeakMap(), results = /* @__PURE__ */ new WeakMap();
+    const cache2 = /* @__PURE__ */ new WeakMap();
+    let results = /* @__PURE__ */ new WeakMap();
     function draw(n) {
       const button = buttons.get(n.id);
       if (!button) return;
@@ -3813,8 +3829,12 @@
         for (const n of nodes) {
           if (job !== engine) return;
           if (!results.has(n)) {
-            progress.textContent = "Review " + done + "/" + nodes.length;
-            const result = await engine.evaluate(n);
+            progress.textContent = "Reviewing game \xB7 " + done + " of " + nodes.length;
+            const result = await engine.evaluate(
+              n,
+              depth.value,
+              Number(threshold.value)
+            );
             if (job !== engine) return;
             if (result === void 0) skipped++;
             else {
@@ -3861,14 +3881,19 @@
         progress.textContent = "Review complete";
       else run(nodes);
     }
-    for (const control of [enabled, threshold, scope])
+    for (const control of [enabled, threshold, scope, depth])
       control.onchange = () => {
+        if (control === threshold || control === depth) {
+          stop();
+          results = /* @__PURE__ */ new WeakMap();
+        }
         try {
           localStorage.setItem(
             key2,
             JSON.stringify({
               enabled: enabled.checked,
               threshold: Number(threshold.value),
+              depth: depth.value,
               scope: scope.value
             })
           );

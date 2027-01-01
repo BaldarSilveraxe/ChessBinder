@@ -46,12 +46,20 @@ export function assessment(before, after) {
 export function meets(result, threshold) {
   return !!result && (result.cp === undefined || result.cp >= threshold);
 }
-export function borderline(result) {
-  return (
-    !!result &&
-    (result.cp === undefined ||
-      thresholds.some((t) => Math.abs(result.cp - t) <= 10))
-  );
+export const reviewDepths = {
+  quick: [12, 15],
+  standard: [18, 20],
+  deep: [20, 22],
+};
+
+export function setupDepth(select, saved) {
+  for (const [name, [initial, confirm]] of Object.entries(reviewDepths)) {
+    const label = name[0].toUpperCase() + name.slice(1);
+    select.add(
+      new Option(label + " (" + initial + " / " + confirm + ")", name),
+    );
+  }
+  select.value = Object.hasOwn(reviewDepths, saved) ? saved : "standard";
 }
 
 function createWorker() {

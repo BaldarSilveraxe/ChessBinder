@@ -185,6 +185,8 @@ export async function testViewer(browser, origin) {
     await click("#last");
     await click("#options");
     for (const id of ["engine", "meter", "diamonds"]) await p.check("#" + id);
+    assert.equal(await p.inputValue("#reviewDepth"), "standard");
+    await p.selectOption("#reviewDepth", "quick");
     await click("#settings .close");
     await p.waitForSelector(".diamond:visible", { timeout: 60000 });
     assert.equal(await p.locator("#number,#numberValue").count(), 0);
