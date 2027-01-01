@@ -1,11 +1,11 @@
 {
   "name": "chessbinder",
-  "version": "0.0.8",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "update-openings": "node scripts/update-openings.mjs",
-    "build": "node build.mjs",
+    "build": "node build.mjs && node scripts/samples.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "benchmark": "node tests/benchmark.mjs --incremental",

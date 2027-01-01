@@ -48,6 +48,59 @@
     }
   }
 
+  // src/markdown/starter.mjs
+  var starter = [
+    "# The London System",
+    "",
+    "## Get the bishop out first",
+    "",
+    "White wants to play e3 to support the pawn on d4. Before closing the diagonal from c1, give the dark-squared bishop a job on f4.",
+    "",
+    "```moves",
+    "1. d4 Nf6",
+    "2. Bf4 $1",
+    "{From f4 the bishop watches e5 and points toward c7.}",
+    "(2. Nf3 d5 3. Bf4 {White can reach the same setup a move later.})",
+    "```",
+    "",
+    "```chess",
+    "fen: rnbqkb1r/pppppppp/5n2/8/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 2 2",
+    "size: 340",
+    "circles: f4",
+    "arrows: f4c7, e2e3",
+    "caption: After 2.Bf4, the e-pawn can advance without blocking the bishop.",
+    "```",
+    "",
+    "**Try it.** Trace the bishop\u2019s path from c1 to f4. Which square would a pawn on e3 occupy along that path?",
+    "",
+    "\\pagebreak",
+    "",
+    "## When Black challenges the center",
+    "",
+    "```moves",
+    "2... d5 3. e3 e6",
+    "4. Nf3 c5",
+    "{Black attacks d4. Which white pawn can reinforce it?}",
+    "```",
+    "",
+    "```chess",
+    "fen: rnbqkb1r/pp3ppp/4pn2/2pp4/3P1B2/4PN2/PPP2PPP/RN1QKB1R w KQkq - 0 5",
+    "size: 350",
+    "arrows: c5d4:red, c2c3, c3d4",
+    "highlight: d4",
+    "caption: White to move. Compare the two arrows pointing at d4.",
+    "```",
+    "",
+    "**One answer is 5.c3.** The pawns on c3 and e3 both support d4. White can develop the queen\u2019s knight to d2, then play Bd3 and castle.\xB9",
+    "",
+    "---",
+    "",
+    "\xB9 The knight cannot use c3 once the pawn occupies it. That is one reason d2 is such a useful square in the London."
+  ].join("\n");
+  function previewDelay(length) {
+    return length < 5e3 ? 250 : length < 2e4 ? 500 : length < 5e4 ? 800 : 1200;
+  }
+
   // src/markdown/guide.mjs
   var sample = [
     "---",
@@ -1754,6 +1807,10 @@
   var preview = el("preview");
   var status = el("status");
   var renderTimer;
+  var saveTimer;
+  var stale = false;
+  var manual = el("manualPreview");
+  var isSample = () => source.value === starter || source.value === sample;
   var markdown;
   var RUNNING_FIELDS = ["left", "center", "right"];
   var LAYOUT_COMMANDS = ["pagebreak", "twocolumn", "onecolumn", "columnbreak"];
@@ -2082,7 +2139,7 @@
   function initAnnotations() {
     fill(el("annotations"), insertAnnotation);
     window.appendStudyText = (text, kind) => {
-      const replace = !source.value.trim() || source.value === sample;
+      const replace = !source.value.trim() || isSample();
       const start = replace ? 0 : source.value.length;
       if (!replace) {
         text = text.replace(
@@ -2203,9 +2260,9 @@
       return track(cmd ? "\n```" + cmd[1] + "\n```\n" : line);
     }).join("\n");
   }
-  function fitPages() {
-    const available = preview.parentElement.clientWidth - CONFIG.page.outerMargin;
-    preview.style.setProperty(
+  function fitPages(preview2 = el("preview")) {
+    const available = preview2.parentElement.clientWidth - CONFIG.page.outerMargin;
+    preview2.style.setProperty(
       "--page-scale",
       Math.max(0.1, Math.min(1, available / CONFIG.page.width))
     );
@@ -2384,7 +2441,7 @@
     }
     return copy.textContent.trim();
   }
-  function finalizePages(pageInfo, settings) {
+  function finalizePages(pageInfo, settings, preview2) {
     let chapter = "", section = "";
     const resolve = (text, info) => info.number === null && text.includes("{page}") ? "" : text.replace(
       /\{(page|pages|chapter|section|title|author)\}/g,
@@ -2430,12 +2487,12 @@
       }
       page.dataset.pageNumber = info.number ?? "";
     }
-    for (const cell of preview.querySelectorAll(".toc-page")) {
-      const target = preview.querySelector("#" + cell.dataset.target);
+    for (const cell of preview2.querySelectorAll(".toc-page")) {
+      const target = preview2.querySelector("#" + cell.dataset.target);
       cell.textContent = target?.closest(".sheet")?.dataset.pageNumber || "\u2014";
     }
   }
-  function paginate(html, settings = { diagram: {}, columns: 1 }, notes = [], warnings = []) {
+  function paginate(html, settings = { diagram: {}, columns: 1 }, notes = [], warnings = [], preview2 = el("preview")) {
     const template = document.createElement("template");
     template.innerHTML = html;
     appendEndnotes(template, notes);
@@ -2454,9 +2511,9 @@
     applyInlineAnnotations(template.content);
     for (const h of template.content.querySelectorAll("h1,h2"))
       h.dataset.runningTitle = headingText(h);
-    const previousScroll = preview.parentElement.scrollTop;
-    preview.replaceChildren();
-    preview.style.setProperty("--page-scale", "1");
+    const previousScroll = preview2.parentElement.scrollTop;
+    preview2.replaceChildren();
+    preview2.style.setProperty("--page-scale", "1");
     let sheet, content, columns = [], active = 0, oversized = 0, mode = settings.columns || 1;
     let header = settings.header, footer = settings.footer ?? DEFAULT_FOOTER;
     let nextNumber = settings.pageNumber === void 0 ? 1 : settings.pageNumber;
@@ -2476,7 +2533,7 @@
       pageInfo.set(sheet, { header, footer, number: nextNumber });
       if (nextNumber !== null) nextNumber++;
       sheet.append(content);
-      preview.append(sheet);
+      preview2.append(sheet);
     }
     function empty() {
       return columns.every((c) => !c.childElementCount);
@@ -2609,18 +2666,50 @@
       }
     }
     if (pageInfo.size > 1) discardEmptyPage();
-    finalizePages(pageInfo, settings);
-    fitPages();
-    preview.parentElement.scrollTop = previousScroll;
+    finalizePages(pageInfo, settings, preview2);
+    fitPages(preview2);
+    preview2.parentElement.scrollTop = previousScroll;
     return {
       count: pageInfo.size,
       oversized,
-      diagrams: preview.querySelectorAll(".diagram").length
+      diagrams: preview2.querySelectorAll(".diagram").length
     };
+  }
+  function compose(raw, warnings, transfer, target) {
+    const { body, settings } = publicationSettings(raw, warnings);
+    const notes = [], lineMap = [], diagramRefs = [];
+    const bodyLines = body.split("\n");
+    let offset = raw.length - body.length;
+    const lineOffsets = bodyLines.map((line) => {
+      const start = offset;
+      offset += line.length + 1;
+      return start;
+    });
+    const normalized = normalize(body, lineMap);
+    const pages = paginate(
+      markdown.render(normalized, {
+        warnings,
+        settings,
+        notes,
+        diagramRefs,
+        lineMap,
+        lineOffsets,
+        transfer,
+        bodyLines,
+        raw
+      }),
+      settings,
+      notes,
+      warnings,
+      target
+    );
+    return { pages, settings, diagramRefs };
   }
   function render(transfer = null) {
     clearTimeout(renderTimer);
     renderTimer = void 0;
+    clearTimeout(saveTimer);
+    stale = false;
     const raw = source.value;
     const saved = saveDraft();
     if (!markdown) {
@@ -2629,31 +2718,11 @@
     }
     const warnings = [];
     try {
-      const { body, settings } = publicationSettings(raw, warnings);
-      const notes = [], lineMap = [], diagramRefs = [];
-      const bodyLines = body.split("\n");
-      let offset = raw.length - body.length;
-      const lineOffsets = bodyLines.map((line) => {
-        const start = offset;
-        offset += line.length + 1;
-        return start;
-      });
-      const normalized = normalize(body, lineMap);
-      const pages = paginate(
-        markdown.render(normalized, {
-          warnings,
-          settings,
-          notes,
-          diagramRefs,
-          lineMap,
-          lineOffsets,
-          transfer,
-          bodyLines,
-          raw
-        }),
-        settings,
-        notes,
-        warnings
+      const { pages, settings, diagramRefs } = compose(
+        raw,
+        warnings,
+        transfer,
+        preview
       );
       renderedDiagrams = { raw, refs: diagramRefs, defaults: settings.diagram };
       const messages = [
@@ -2697,10 +2766,18 @@
   }
   function queueRender() {
     clearTimeout(renderTimer);
-    renderTimer = setTimeout(render, CONFIG.timing.renderDelay);
+    stale = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const saved = saveDraft();
+      if (!saved || manual.checked)
+        status.textContent = draftStatus(saved) + " \xB7 Preview pending";
+    }, CONFIG.timing.renderDelay);
+    if (!manual.checked)
+      renderTimer = setTimeout(render, previewDelay(source.value.length));
   }
   function flushPendingRender() {
-    if (renderTimer !== void 0) render();
+    if (stale) render();
   }
   var printSvgHidden = false;
   function preparePrint() {
@@ -2724,7 +2801,7 @@
     if (previous && previous.width === img.naturalWidth && previous.height === img.naturalHeight)
       return;
     imageSizes.set(key, { width: img.naturalWidth, height: img.naturalHeight });
-    queueRender();
+    if (!manual.checked || !stale) queueRender();
   }
   function download(filename, content, type) {
     const blob = new Blob([content], { type }), url = URL.createObjectURL(blob), a = document.createElement("a");
@@ -2739,7 +2816,7 @@
   var lastFileSource = null;
   var loadRequest = 0;
   function confirmReplace() {
-    return source.value === lastFileSource || source.value === sample || window.confirm(
+    return source.value === lastFileSource || isSample() || window.confirm(
       "Replace the current document? Save your Markdown first if you want to keep your changes."
     );
   }
@@ -2747,6 +2824,7 @@
     source.value = text;
     fallbackUndo.length = fallbackRedo.length = 0;
     lastFileSource = source.value;
+    source.scrollTop = preview.parentElement.scrollTop = 0;
     rememberMarkdownFilename(filename);
     imageSizes.clear();
     render();
@@ -2952,7 +3030,7 @@
     source.addEventListener("input", queueRender);
     window.addEventListener("pagehide", saveDraft);
     window.addEventListener("beforeunload", (event) => {
-      if (!saveDraft() && source.value !== lastFileSource && source.value !== sample) {
+      if (!saveDraft() && source.value !== lastFileSource && !isSample()) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -3026,7 +3104,7 @@
       };
     }
     if (typeof ResizeObserver !== "undefined")
-      new ResizeObserver(() => requestAnimationFrame(fitPages)).observe(
+      new ResizeObserver(() => requestAnimationFrame(() => fitPages())).observe(
         preview.parentElement
       );
     el("insertSettings").onclick = insertGlobalSettings;
@@ -3084,9 +3162,23 @@
         "image/svg+xml;charset=utf-8"
       );
     });
+    const guide = el("guideReader");
+    el("readGuide").onclick = () => {
+      guide.showModal();
+      compose(sample, [], null, el("guidePages"));
+      guide.scrollTop = 0;
+    };
+    el("closeGuide").onclick = () => guide.close();
+    guide.onclose = () => el("guidePages").replaceChildren();
+    el("loadStarter").onclick = () => {
+      if (!confirmReplace()) return;
+      ++loadRequest;
+      replaceDocument(starter, "");
+    };
     el("loadGuide").onclick = () => {
       if (!confirmReplace()) return;
       ++loadRequest;
+      guide.close();
       replaceDocument(sample, "");
     };
     el("helpButton").onclick = () => openHelp("help-title");
@@ -3098,7 +3190,15 @@
     });
   }
   function initialize() {
-    source.value = readStored(CONFIG.storage.draft, sample);
+    source.value = readStored(CONFIG.storage.draft, starter);
+    manual.checked = readStored("chessBinderManualPreview") === "true";
+    el("refreshPreview").hidden = !manual.checked;
+    el("refreshPreview").onclick = () => render();
+    manual.onchange = () => {
+      writeStored("chessBinderManualPreview", String(manual.checked));
+      el("refreshPreview").hidden = !manual.checked;
+      flushPendingRender();
+    };
     const showSvg = el("showSvg");
     showSvg.checked = readStored(CONFIG.storage.showSvg) === "true";
     const applySvgPreference = () => preview.classList.toggle("show-svg-buttons", showSvg.checked);

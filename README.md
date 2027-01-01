@@ -1,8 +1,46 @@
 # ChessBinder
 
-Study games in ChessAnnotator and turn them into illustrated lessons in ChessMarkdown. The editors share annotation symbols and chess artwork. You can append a game or a diagram from ChessAnnotator to the current Markdown draft.
+**[Launch ChessBinder](https://baldarsilveraxe.github.io/chessbinder/)** · [Download the offline editions and samples](https://github.com/BaldarSilveraxe/chessbinder/releases/latest)
 
-## Open the site
+Study an annotated game, record your own analysis, and turn the positions you care about into a printable lesson. All three tools run in your browser.
+
+![ChessBinder home with the three tools](docs/screenshots/home.png)
+
+## [ChessViewer](https://baldarsilveraxe.github.io/chessbinder/#viewer)
+
+Open a PGN or ChessPGNMarkdown project. Follow the moves with the arrow keys, explore a side line and open its diagrams without losing your place.
+
+![ChessViewer displaying the London System and a nested variation](docs/screenshots/viewer.png)
+
+## [ChessAnnotator](https://baldarsilveraxe.github.io/chessbinder/#annotator)
+
+Record your analysis before or after a move. Add variations, evaluations and diagrams, then send a position or the whole game to ChessMarkdown.
+
+![ChessAnnotator showing a marked position and the matching lesson preview](docs/screenshots/annotator.png)
+
+## [ChessMarkdown](https://baldarsilveraxe.github.io/chessbinder/#markdown)
+
+Start with a two-page London System lesson. Edit the source beside a print preview, click a diagram to change it, and use Print to save a PDF.
+
+![ChessMarkdown with the sample source and first printed page](docs/screenshots/markdown.png)
+
+- **File → Open Sample Lesson** restores the example.
+- **Help → User Guide** opens the complete guide without touching your draft. **Open Editable Copy** loads it in the editor.
+- **Options → Manual Preview** lets you refresh with **Update Preview**. Automatic preview waits 250, 500, 800 or 1,200 ms after typing, increasing at 5,000, 20,000 and 50,000 characters. Autosave runs independently.
+
+## Offline downloads
+
+Choose an asset from the [latest release](https://github.com/BaldarSilveraxe/chessbinder/releases/latest). Save HTML files locally and open them in a modern browser. No installation is needed.
+
+| File | What it contains |
+| --- | --- |
+| [ChessBinder.html](https://github.com/BaldarSilveraxe/chessbinder/releases/latest/download/ChessBinder.html) | All three tools in one file |
+| [ChessViewer.html](https://github.com/BaldarSilveraxe/chessbinder/releases/latest/download/ChessViewer.html) | The standalone reader |
+| [ChessBinder-Samples.zip](https://github.com/BaldarSilveraxe/chessbinder/releases/latest/download/ChessBinder-Samples.zip) | London System examples in three formats |
+
+Unzip the examples first. Open `London.pgn` in a PGN reader, `London.chesspgn.md` in ChessViewer or ChessAnnotator to keep diagram markers, and `London.md` in ChessMarkdown. The sample game is an opening study. The full guide is included in ChessBinder.
+
+## Running the source locally
 
 Serve the repository root as a static website. No build is required for the checked-in version. To run locally with Python 3, use `python -m http.server 8000 --bind 127.0.0.1` from this folder and visit [ChessBinder](http://127.0.0.1:8000/). On Windows, use `py` if needed.
 
@@ -12,7 +50,7 @@ Save important games and drafts to files. Autosave uses browser storage shared b
 
 ## Sending games and diagrams
 
-In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
+In ChessAnnotator, choose **Append Game to ChessMarkdown** or **Append Diagram to ChessMarkdown**. Sending replaces an empty document or the unchanged starter lesson or built-in guide. If you edited the guide or opened your own draft, the material goes at the end and the existing layout stays in effect. The preview scrolls to the inserted block. Use Undo in the editor to reverse the transfer.
 
 ## Critical move review
 
@@ -79,7 +117,13 @@ npm ci
 npm run build
 ```
 
-Open `dist/ChessBinder.html` directly in a browser. It embeds both editors, artwork, styles and Markdown-it. External images in your own documents may still require a network connection. The build regenerates both editor bundles under `js/` and `src/shared/artwork.mjs`. Commit these files together with changes to its source. Keep `dist/` and `node_modules/` out of Git.
+Open `dist/ChessBinder.html` directly in a browser. It embeds ChessViewer, both editors, artwork, styles and Markdown-it. External images in your own documents may still require a network connection. The build regenerates all three browser bundles under `js/` and `src/shared/artwork.mjs`. Commit these files together with changes to its source. Keep `dist/` and `node_modules/` out of Git.
+
+The build also creates `dist/ChessViewer.html` and the three files in `dist/samples/`. Run `zip -j dist/ChessBinder-Samples.zip dist/samples/London.*` to package them.
+
+## Publishing releases
+
+The suite version comes from `package.json`, independent of each editor’s version. A change to that version on `main` triggers publication after the full checks pass. The workflow also accepts matching `vX.Y.Z` tags. It skips existing releases. Pull requests only build and test the downloads.
 
 ## Where to make changes
 
@@ -122,7 +166,7 @@ Use descriptive commit subjects such as “Keep Markdown status visible on narro
 
 See [LICENSE.md](LICENSE.md) and [third-party notices](THIRD_PARTY_LICENSES.txt). ChessBinder is a free hobby project. Original code and documentation are MIT licensed, without warranty. User writing stays with its authors. Third-party content has separate terms.
 
-Release 3 uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Clause option. The build extracts their drawing elements for inline rendering. See the source links in the notices above. Keep [the complete artwork notice](assets/cburnett/LICENSE.txt) with redistributed diagrams. For books and PDFs, copy the notice from About into your credits or accompanying materials. Browser printing does not automatically add a credits page.
+ChessBinder uses original Cburnett SVGs from Wikimedia Commons under the BSD 3-Clause option. The build extracts their drawing elements for inline rendering. See the source links in the notices above. Keep [the complete artwork notice](assets/cburnett/LICENSE.txt) with redistributed diagrams. For books and PDFs, copy the notice from About into your credits or accompanying materials. Browser printing does not automatically add a credits page.
 
 
 ### Stockfish 19 Lite

@@ -1,4 +1,5 @@
 import { assignDiagramNumbers } from "../shared/diagram-links.mjs";
+import { starter, previewDelay } from "./starter.mjs";
 import { sample } from "./guide.mjs";
 import {
   NAG_MENU_GROUPS,
@@ -39,7 +40,11 @@ const el = (id) => document.getElementById(id);
 const source = el("source"),
   preview = el("preview"),
   status = el("status");
-let renderTimer;
+let renderTimer,
+  saveTimer,
+  stale = false;
+const manual = el("manualPreview");
+const isSample = () => source.value === starter || source.value === sample;
 let markdown;
 const RUNNING_FIELDS = ["left", "center", "right"];
 const LAYOUT_COMMANDS = ["pagebreak", "twocolumn", "onecolumn", "columnbreak"];
@@ -418,7 +423,7 @@ function insertAnnotation(code) {
 function initAnnotations() {
   fill(el("annotations"), insertAnnotation);
   window.appendStudyText = (text, kind) => {
-    const replace = !source.value.trim() || source.value === sample;
+    const replace = !source.value.trim() || isSample();
     const start = replace ? 0 : source.value.length;
     if (!replace) {
       // A second settings block would become visible document content.
@@ -576,7 +581,7 @@ function normalize(m, lineMap) {
     })
     .join("\n");
 }
-function fitPages() {
+function fitPages(preview = el("preview")) {
   const available = preview.parentElement.clientWidth - CONFIG.page.outerMargin;
   preview.style.setProperty(
     "--page-scale",
@@ -781,7 +786,7 @@ function headingText(node) {
   return copy.textContent.trim();
 }
 // Apply running matter and fill TOC labels after body placement.
-function finalizePages(pageInfo, settings) {
+function finalizePages(pageInfo, settings, preview) {
   let chapter = "",
     section = "";
   const resolve = (text, info) =>
@@ -847,6 +852,7 @@ function paginate(
   settings = { diagram: {}, columns: 1 },
   notes = [],
   warnings = [],
+  preview = el("preview"),
 ) {
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -1046,8 +1052,8 @@ function paginate(
     }
   }
   if (pageInfo.size > 1) discardEmptyPage();
-  finalizePages(pageInfo, settings);
-  fitPages();
+  finalizePages(pageInfo, settings, preview);
+  fitPages(preview);
   preview.parentElement.scrollTop = previousScroll;
   return {
     count: pageInfo.size,
@@ -1055,9 +1061,43 @@ function paginate(
     diagrams: preview.querySelectorAll(".diagram").length,
   };
 }
+function compose(raw, warnings, transfer, target) {
+  const { body, settings } = publicationSettings(raw, warnings);
+  const notes = [],
+    lineMap = [],
+    diagramRefs = [];
+  const bodyLines = body.split("\n");
+  let offset = raw.length - body.length;
+  const lineOffsets = bodyLines.map((line) => {
+    const start = offset;
+    offset += line.length + 1;
+    return start;
+  });
+  const normalized = normalize(body, lineMap);
+  const pages = paginate(
+    markdown.render(normalized, {
+      warnings,
+      settings,
+      notes,
+      diagramRefs,
+      lineMap,
+      lineOffsets,
+      transfer,
+      bodyLines,
+      raw,
+    }),
+    settings,
+    notes,
+    warnings,
+    target,
+  );
+  return { pages, settings, diagramRefs };
+}
 function render(transfer = null) {
   clearTimeout(renderTimer);
   renderTimer = undefined;
+  clearTimeout(saveTimer);
+  stale = false;
   const raw = source.value;
   const saved = saveDraft();
   if (!markdown) {
@@ -1068,33 +1108,11 @@ function render(transfer = null) {
   }
   const warnings = [];
   try {
-    const { body, settings } = publicationSettings(raw, warnings);
-    const notes = [],
-      lineMap = [],
-      diagramRefs = [];
-    const bodyLines = body.split("\n");
-    let offset = raw.length - body.length;
-    const lineOffsets = bodyLines.map((line) => {
-      const start = offset;
-      offset += line.length + 1;
-      return start;
-    });
-    const normalized = normalize(body, lineMap);
-    const pages = paginate(
-      markdown.render(normalized, {
-        warnings,
-        settings,
-        notes,
-        diagramRefs,
-        lineMap,
-        lineOffsets,
-        transfer,
-        bodyLines,
-        raw,
-      }),
-      settings,
-      notes,
+    const { pages, settings, diagramRefs } = compose(
+      raw,
       warnings,
+      transfer,
+      preview,
     );
     renderedDiagrams = { raw, refs: diagramRefs, defaults: settings.diagram };
     const messages = [
@@ -1155,10 +1173,18 @@ function render(transfer = null) {
 }
 function queueRender() {
   clearTimeout(renderTimer);
-  renderTimer = setTimeout(render, CONFIG.timing.renderDelay);
+  stale = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const saved = saveDraft();
+    if (!saved || manual.checked)
+      status.textContent = draftStatus(saved) + " · Preview pending";
+  }, CONFIG.timing.renderDelay);
+  if (!manual.checked)
+    renderTimer = setTimeout(render, previewDelay(source.value.length));
 }
 function flushPendingRender() {
-  if (renderTimer !== undefined) render();
+  if (stale) render();
 }
 let printSvgHidden = false;
 function preparePrint() {
@@ -1186,8 +1212,7 @@ function onImageLoad(event) {
   )
     return;
   imageSizes.set(key, { width: img.naturalWidth, height: img.naturalHeight });
-
-  queueRender();
+  if (!manual.checked || !stale) queueRender();
 }
 // 10. Storage, file handling and editor controls
 function download(filename, content, type) {
@@ -1208,7 +1233,7 @@ let loadRequest = 0;
 function confirmReplace() {
   return (
     source.value === lastFileSource ||
-    source.value === sample ||
+    isSample() ||
     window.confirm(
       "Replace the current document? Save your Markdown first if you want to keep your changes.",
     )
@@ -1218,6 +1243,7 @@ function replaceDocument(text, filename) {
   source.value = text;
   fallbackUndo.length = fallbackRedo.length = 0;
   lastFileSource = source.value;
+  source.scrollTop = preview.parentElement.scrollTop = 0;
   rememberMarkdownFilename(filename);
   imageSizes.clear();
   render();
@@ -1449,11 +1475,7 @@ function bindControls() {
   source.addEventListener("input", queueRender);
   window.addEventListener("pagehide", saveDraft);
   window.addEventListener("beforeunload", (event) => {
-    if (
-      !saveDraft() &&
-      source.value !== lastFileSource &&
-      source.value !== sample
-    ) {
+    if (!saveDraft() && source.value !== lastFileSource && !isSample()) {
       event.preventDefault();
       event.returnValue = "";
     }
@@ -1538,7 +1560,7 @@ function bindControls() {
     };
   }
   if (typeof ResizeObserver !== "undefined")
-    new ResizeObserver(() => requestAnimationFrame(fitPages)).observe(
+    new ResizeObserver(() => requestAnimationFrame(() => fitPages())).observe(
       preview.parentElement,
     );
   el("insertSettings").onclick = insertGlobalSettings;
@@ -1601,9 +1623,23 @@ function bindControls() {
       "image/svg+xml;charset=utf-8",
     );
   });
+  const guide = el("guideReader");
+  el("readGuide").onclick = () => {
+    guide.showModal();
+    compose(sample, [], null, el("guidePages"));
+    guide.scrollTop = 0;
+  };
+  el("closeGuide").onclick = () => guide.close();
+  guide.onclose = () => el("guidePages").replaceChildren();
+  el("loadStarter").onclick = () => {
+    if (!confirmReplace()) return;
+    ++loadRequest;
+    replaceDocument(starter, "");
+  };
   el("loadGuide").onclick = () => {
     if (!confirmReplace()) return;
     ++loadRequest;
+    guide.close();
     replaceDocument(sample, "");
   };
   el("helpButton").onclick = () => openHelp("help-title");
@@ -1615,7 +1651,15 @@ function bindControls() {
   });
 }
 function initialize() {
-  source.value = readStored(CONFIG.storage.draft, sample);
+  source.value = readStored(CONFIG.storage.draft, starter);
+  manual.checked = readStored("chessBinderManualPreview") === "true";
+  el("refreshPreview").hidden = !manual.checked;
+  el("refreshPreview").onclick = () => render();
+  manual.onchange = () => {
+    writeStored("chessBinderManualPreview", String(manual.checked));
+    el("refreshPreview").hidden = !manual.checked;
+    flushPendingRender();
+  };
   const showSvg = el("showSvg");
   showSvg.checked = readStored(CONFIG.storage.showSvg) === "true";
   const applySvgPreference = () =>
