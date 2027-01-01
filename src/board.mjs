@@ -1,4 +1,5 @@
-import { alpha, SHAPES } from "./shared/renderer.mjs";
+import { drawingData } from "./shared/pgn-comments.mjs";
+import { alpha, SHAPES, drawingLayers, CONFIG } from "./shared/renderer.mjs";
 export function boardMarkup(chess, picked, orientation, selected, options) {
   const target = picked
     ? new Set(chess.moves({ square: picked, verbose: true }).map((m) => m.to))
@@ -40,5 +41,17 @@ export function boardMarkup(chess, picked, orientation, selected, options) {
           : "") +
         "</button>";
     }
+  const { marks, arrows, circles } = drawingLayers(drawingData(selected), flip);
+  if (marks || arrows || circles) {
+    const { offset, square } = CONFIG.diagram;
+    buf +=
+      '<svg class="board-marks" aria-hidden="true" viewBox="' +
+      [offset, offset, square * 8, square * 8].join(" ") +
+      '">' +
+      marks +
+      arrows +
+      circles +
+      "</svg>";
+  }
   return buf;
 }

@@ -521,3 +521,39 @@ button.resume.pending {
 #settings label:has(#floating:disabled) {
   opacity: 0.6;
 }
+
+.embedded header {
+  padding: 4px 3vw;
+  gap: 6px;
+  justify-content: flex-end;
+  background: #fffefa;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+}
+.embedded header strong {
+  display: none;
+}
+.embedded header button {
+  padding: 4px 10px;
+  font-size: 13px;
+  border-color: var(--rule);
+}
+.embedded #open {
+  color: white;
+  border-color: transparent;
+}
+.embedded #open:hover {
+  background: var(--teal);
+}
+@media (min-width: 821px) {
+  .embedded main {
+    padding-block: 14px;
+    grid-template-columns: minmax(
+        320px,
+        calc(min(49vw, 100dvh - 235px) * var(--size))
+      ) minmax(0, 1fr);
+  }
+  .embedded article {
+    height: max(500px, 100dvh - 70px);
+  }
+}

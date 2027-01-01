@@ -1,3 +1,4 @@
+import { visibleComment } from "./shared/pgn-comments.mjs";
 import { EXAMPLE } from "./constants.mjs";
 import { parsePGNCollection } from "./pgn-parser.mjs";
 import {
@@ -7,7 +8,7 @@ import {
   projectData,
 } from "./project.mjs";
 import { moveName, turnCaption } from "./game-tree.mjs";
-import { markerData } from "./markers.mjs";
+import { displayMarker } from "./markers.mjs";
 import { openingNote } from "./openings.mjs";
 import {
   esc,
@@ -25,6 +26,9 @@ const $ = (id) => document.getElementById(id);
 const offline = location.protocol === "file:" || location.protocol === "about:";
 if (offline || self !== top) $("home").removeAttribute("href");
 if (self !== top) {
+  document.body.classList.add("embedded");
+  $("open").textContent = "Open";
+  $("paste").textContent = "Paste";
   document.querySelector('a[href="about.html"]').href = "index.html#about";
   if (offline)
     document.querySelector('a[href="index.html#about"]').onclick = (e) => {
@@ -161,9 +165,9 @@ function notation() {
   let diagrams = 0,
     variations = 0;
   const note = (s) => (!opts.hide && s ? "<p>" + esc(s) + "</p>" : "");
-  function entry(n, side) {
+  function entry(n, side, pair = false) {
     nodes.set(n.id, n);
-    let html = note(n.before);
+    let html = note(visibleComment(n.before));
     if (n.move)
       html +=
         '<button class="move" id="m' +
@@ -171,7 +175,11 @@ function notation() {
         '" data-node="' +
         n.id +
         '">' +
-        esc(moveName(n)) +
+        esc(
+          pair && (opts.hide || !visibleComment(n.before))
+            ? n.move.san
+            : moveName(n),
+        ) +
         (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) +
         '</button><span class="diamond" hidden>◇</span>';
     if (side && !n.children.length) {
@@ -188,7 +196,7 @@ function notation() {
         label +
         '">↩</button>';
     }
-    html += note(n.after);
+    html += note(visibleComment(n.after));
     if (!opts.hide && n.marker)
       html +=
         '<button class="ref" data-ref="' +
@@ -200,9 +208,14 @@ function notation() {
   }
   function line(n, side = false) {
     let html = "",
-      first = true;
+      first = true,
+      pair = false;
     for (; n; n = n.children[0]) {
-      html += entry(n, side);
+      html += entry(n, side, pair);
+      pair =
+        n.parent.fen.split(" ")[1] === "w" &&
+        (opts.hide || (!visibleComment(n.after) && !n.marker)) &&
+        ((first && side) || n.parent.children.length === 1);
       if (!first || !side)
         for (const alt of n.parent.children.slice(1)) {
           html +=
@@ -225,7 +238,7 @@ book.onclick = (e) => {
   if (button.dataset.ref) {
     const n = nodes.get(+button.dataset.ref);
     $("reference").textContent = button.textContent + " · " + moveName(n);
-    $("figure").innerHTML = diagram(markerData(n), 0);
+    $("figure").innerHTML = diagram(displayMarker(n), 0);
     $("picture").showModal();
   } else visit(nodes.get(+button.dataset.node));
 };

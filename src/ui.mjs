@@ -1,3 +1,4 @@
+import { visibleComment, editComment } from "./shared/pgn-comments.mjs";
 import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
 import { openingNote } from "./openings.mjs";
@@ -459,7 +460,7 @@ $("board").addEventListener("keydown", (e) => {
   if (!delta) return;
   e.preventDefault();
   e.stopPropagation();
-  const squares = Array.from($("board").children);
+  const squares = Array.from($("board").querySelectorAll("[data-square]"));
   const at = squares.indexOf(e.target),
     next = at + delta;
   if (Math.abs(delta) === 1 && Math.floor(at / 8) !== Math.floor(next / 8))
@@ -573,7 +574,7 @@ function renderTree() {
 }
 function updateCommentIndicator(timing) {
   const tab = $(timing + "-comment-tab");
-  const populated = Boolean(selected[timing].trim());
+  const populated = Boolean(visibleComment(selected[timing]).trim());
   tab.classList.toggle("has-comment", populated);
   tab.setAttribute(
     "aria-label",
@@ -597,9 +598,9 @@ function renderSelection() {
   renderBoard();
   renderTree();
   $("selected-label").textContent = moveName(selected);
-  $("before").value = selected.before;
+  $("before").value = visibleComment(selected.before);
   $("before").disabled = !selected.parent;
-  $("after").value = selected.after;
+  $("after").value = visibleComment(selected.after);
   setCommentTab(commentMode);
   $("promote").disabled = !selected.parent || mainline(selected);
   $("delete-line").disabled = !selected.parent;
@@ -1273,12 +1274,12 @@ for (const k of ["before", "after"]) {
   const commit = () =>
     guarded(() => {
       const value = $(k).value;
-      if (value === selected[k]) return;
+      if (value === visibleComment(selected[k])) return;
       if (session !== selected) {
         beginChange();
         session = selected;
       }
-      selected[k] = value;
+      selected[k] = editComment(selected[k], value);
       updateCommentIndicator(k);
       previewValid = false;
       queueCommentRender();

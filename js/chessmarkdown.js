@@ -1009,6 +1009,13 @@
     worse: ["0 0 24 24", "M19 3L5 10 19 17M5 21H19"]
   };
 
+  // src/shared/pgn-comments.mjs
+  var tag = /\[%(eval|clk|emt|cal|csl)\b([^\]\r\n]*)\]/gi;
+  function visibleComment(raw = "") {
+    if (!raw.includes("[%")) return raw;
+    return raw.replace(tag, "").replace(/[ \t]+(?=\n)/g, "").replace(/[ \t]{2,}/g, " ").trim();
+  }
+
   // src/shared/artwork.mjs
   var PIECE_NOTICE = 'Chess pieces by Cburnett, Wikimedia Commons (BSD 3-Clause)\n\nCopyright \xA9 The author\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nNeither the name of The author nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nThis software is provided by The author and contributors "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall The author and contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.\n';
   var SHAPES = {
@@ -1255,25 +1262,10 @@
     if (len < 2) return "";
     const ux = dx / len, uy = dy / len, baseX = x2 - ux * 35, baseY = y2 - uy * 35;
     const perpX = -uy * 11, perpY = ux * 11;
-    return `<g opacity="0.82" fill="${color}" stroke="#fff" stroke-linejoin="round"><path d="M ${x1} ${y1} L ${baseX} ${baseY}" stroke="${color}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M ${x2} ${y2} L ${baseX + perpX} ${baseY + perpY} L ${baseX - perpX} ${baseY - perpY} Z" stroke="#fff" stroke-width="2.5"/></g>`;
+    return `<g class="board-arrow" opacity="0.82" fill="${color}" stroke="#fff" stroke-linejoin="round"><path d="M ${x1} ${y1} L ${baseX} ${baseY}" stroke="${color}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M ${x2} ${y2} L ${baseX + perpX} ${baseY + perpY} L ${baseX - perpX} ${baseY - perpY} Z" stroke="#fff" stroke-width="2.5"/></g>`;
   }
-  function diagram(data, index) {
+  function drawingLayers(data, flip) {
     const cfg = CONFIG.diagram;
-    const board = parseFen(data.fen), orientation = (data.orientation || "white").trim().toLowerCase();
-    if (!["white", "black"].includes(orientation))
-      throw new Error("orientation must be white or black.");
-    const flip = orientation === "black", limit = Number(data.size || cfg.defaultSize);
-    if (!Number.isFinite(limit) || limit < cfg.min || limit > cfg.max)
-      throw new Error("size must be between 180 and 700.");
-    const coordinates = diagramToggle(
-      data.coordinates,
-      cfg.coordinates,
-      "coordinates"
-    );
-    if (data.variation !== void 0 && !/^V[1-9]\d*$/.test(data.variation))
-      throw Error("variation must be a diagram label such as V1.");
-    const variation = data.variation ? ` data-variation="${data.variation}"` : "";
-    const numbered = diagramToggle(data.number, cfg.numbered, "number");
     const arrowColor = diagramColor(data["arrow-color"], cfg.arrow, "arrow");
     const highlightColor = diagramColor(
       data["highlight-color"],
@@ -1281,21 +1273,7 @@
       "highlight"
     );
     const circleColor = diagramColor(data["circle-color"], cfg.circle, "circle");
-    let squares = "", pieces = "", labels = "", marks = "", circles = "", arrows = "";
-    for (let r = 0; r < 8; r++)
-      for (let f = 0; f < 8; f++) {
-        const origR = flip ? 7 - r : r, origF = flip ? 7 - f : f, piece = board[origR][origF], x = cfg.offset + f * cfg.square, y = cfg.offset + r * cfg.square;
-        const light = (r + f) % 2 === 0;
-        squares += `<rect x="${x}" y="${y}" width="${cfg.square}" height="${cfg.square}" fill="${light ? cfg.light : cfg.dark}"/>`;
-        if (piece) {
-          pieces += `<g transform="translate(${x} ${y}) scale(${cfg.square / cfg.pieceViewBox})">${SHAPES[piece]}</g>`;
-        }
-      }
-    if (coordinates)
-      for (let n = 0; n < 8; n++) {
-        const file = flip ? alpha[7 - n] : alpha[n], rank = flip ? n + 1 : 8 - n;
-        labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank}</text>`;
-      }
+    let marks = "", circles = "", arrows = "";
     for (const { target, color } of coloredMarks(
       data.highlight,
       /^[a-h][1-8]$/,
@@ -1322,6 +1300,41 @@
     )) {
       arrows += arrowSvg(target.slice(0, 2), target.slice(2, 4), flip, color);
     }
+    return { marks, circles, arrows };
+  }
+  function diagram(data, index) {
+    const cfg = CONFIG.diagram;
+    const board = parseFen(data.fen), orientation = (data.orientation || "white").trim().toLowerCase();
+    if (!["white", "black"].includes(orientation))
+      throw new Error("orientation must be white or black.");
+    const flip = orientation === "black", limit = Number(data.size || cfg.defaultSize);
+    if (!Number.isFinite(limit) || limit < cfg.min || limit > cfg.max)
+      throw new Error("size must be between 180 and 700.");
+    const coordinates = diagramToggle(
+      data.coordinates,
+      cfg.coordinates,
+      "coordinates"
+    );
+    if (data.variation !== void 0 && !/^V[1-9]\d*$/.test(data.variation))
+      throw Error("variation must be a diagram label such as V1.");
+    const variation = data.variation ? ` data-variation="${data.variation}"` : "";
+    const numbered = diagramToggle(data.number, cfg.numbered, "number");
+    const { marks, circles, arrows } = drawingLayers(data, flip);
+    let squares = "", pieces = "", labels = "";
+    for (let r = 0; r < 8; r++)
+      for (let f = 0; f < 8; f++) {
+        const origR = flip ? 7 - r : r, origF = flip ? 7 - f : f, piece = board[origR][origF], x = cfg.offset + f * cfg.square, y = cfg.offset + r * cfg.square;
+        const light = (r + f) % 2 === 0;
+        squares += `<rect x="${x}" y="${y}" width="${cfg.square}" height="${cfg.square}" fill="${light ? cfg.light : cfg.dark}"/>`;
+        if (piece) {
+          pieces += `<g transform="translate(${x} ${y}) scale(${cfg.square / cfg.pieceViewBox})">${SHAPES[piece]}</g>`;
+        }
+      }
+    if (coordinates)
+      for (let n = 0; n < 8; n++) {
+        const file = flip ? alpha[7 - n] : alpha[n], rank = flip ? n + 1 : 8 - n;
+        labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank}</text>`;
+      }
     const inset = coordinates ? 0 : cfg.offset - 2;
     const viewSize = cfg.viewBox - 2 * inset;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels}</g></svg>`;
@@ -1379,6 +1392,7 @@
     );
   }
   function movesFence(content, warnings = [], env = null) {
+    content = visibleComment(content).replace(/\{\s*\}/g, "");
     const lines = content.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
     const variations = [];
     let inComment = false;

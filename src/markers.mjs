@@ -1,3 +1,4 @@
+import { drawingData } from "./shared/pgn-comments.mjs";
 import { turnCaption, findKey } from "./game-tree.mjs";
 import { diagram } from "./shared/renderer.mjs";
 function markerData(n, marker = n.marker || {}) {
@@ -11,6 +12,9 @@ function markerData(n, marker = n.marker || {}) {
   for (const p of ["arrows", "highlight", "circles"])
     if (marker[p]) d[p] = marker[p];
   return d;
+}
+export function displayMarker(n, marker = n.marker || {}) {
+  return markerData(n, drawingData(n, marker));
 }
 function validatedMarker(n, m) {
   if (!m || typeof m !== "object") throw Error("Invalid diagram marker.");
