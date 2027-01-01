@@ -1,3 +1,4 @@
+import { visibleComment } from "./pgn-comments.mjs";
 import { SHAPES, PIECE_NOTICE } from "./artwork.mjs";
 import { NAG_META, NAG_PATHS } from "./annotations.mjs";
 const CONFIG = Object.freeze({
@@ -272,27 +273,10 @@ function arrowSvg(start, end, flip, color = CONFIG.diagram.arrow) {
     baseY = y2 - uy * 35;
   const perpX = -uy * 11,
     perpY = ux * 11;
-  return `<g opacity="0.82" fill="${color}" stroke="#fff" stroke-linejoin="round"><path d="M ${x1} ${y1} L ${baseX} ${baseY}" stroke="${color}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M ${x2} ${y2} L ${baseX + perpX} ${baseY + perpY} L ${baseX - perpX} ${baseY - perpY} Z" stroke="#fff" stroke-width="2.5"/></g>`;
+  return `<g class="board-arrow" opacity="0.82" fill="${color}" stroke="#fff" stroke-linejoin="round"><path d="M ${x1} ${y1} L ${baseX} ${baseY}" stroke="${color}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M ${x2} ${y2} L ${baseX + perpX} ${baseY + perpY} L ${baseX - perpX} ${baseY - perpY} Z" stroke="#fff" stroke-width="2.5"/></g>`;
 }
-function diagram(data, index) {
+export function drawingLayers(data, flip) {
   const cfg = CONFIG.diagram;
-  const board = parseFen(data.fen),
-    orientation = (data.orientation || "white").trim().toLowerCase();
-  if (!["white", "black"].includes(orientation))
-    throw new Error("orientation must be white or black.");
-  const flip = orientation === "black",
-    limit = Number(data.size || cfg.defaultSize);
-  if (!Number.isFinite(limit) || limit < cfg.min || limit > cfg.max)
-    throw new Error("size must be between 180 and 700.");
-  const coordinates = diagramToggle(
-    data.coordinates,
-    cfg.coordinates,
-    "coordinates",
-  );
-  if (data.variation !== undefined && !/^V[1-9]\d*$/.test(data.variation))
-    throw Error("variation must be a diagram label such as V1.");
-  const variation = data.variation ? ` data-variation="${data.variation}"` : "";
-  const numbered = diagramToggle(data.number, cfg.numbered, "number");
   const arrowColor = diagramColor(data["arrow-color"], cfg.arrow, "arrow");
   const highlightColor = diagramColor(
     data["highlight-color"],
@@ -300,31 +284,9 @@ function diagram(data, index) {
     "highlight",
   );
   const circleColor = diagramColor(data["circle-color"], cfg.circle, "circle");
-  let squares = "",
-    pieces = "",
-    labels = "",
-    marks = "",
+  let marks = "",
     circles = "",
     arrows = "";
-  for (let r = 0; r < 8; r++)
-    for (let f = 0; f < 8; f++) {
-      const origR = flip ? 7 - r : r,
-        origF = flip ? 7 - f : f,
-        piece = board[origR][origF],
-        x = cfg.offset + f * cfg.square,
-        y = cfg.offset + r * cfg.square;
-      const light = (r + f) % 2 === 0;
-      squares += `<rect x="${x}" y="${y}" width="${cfg.square}" height="${cfg.square}" fill="${light ? cfg.light : cfg.dark}"/>`;
-      if (piece) {
-        pieces += `<g transform="translate(${x} ${y}) scale(${cfg.square / cfg.pieceViewBox})">${SHAPES[piece]}</g>`;
-      }
-    }
-  if (coordinates)
-    for (let n = 0; n < 8; n++) {
-      const file = flip ? alpha[7 - n] : alpha[n],
-        rank = flip ? n + 1 : 8 - n;
-      labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank}</text>`;
-    }
   for (const { target, color } of coloredMarks(
     data.highlight,
     /^[a-h][1-8]$/,
@@ -351,6 +313,50 @@ function diagram(data, index) {
   )) {
     arrows += arrowSvg(target.slice(0, 2), target.slice(2, 4), flip, color);
   }
+  return { marks, circles, arrows };
+}
+function diagram(data, index) {
+  const cfg = CONFIG.diagram;
+  const board = parseFen(data.fen),
+    orientation = (data.orientation || "white").trim().toLowerCase();
+  if (!["white", "black"].includes(orientation))
+    throw new Error("orientation must be white or black.");
+  const flip = orientation === "black",
+    limit = Number(data.size || cfg.defaultSize);
+  if (!Number.isFinite(limit) || limit < cfg.min || limit > cfg.max)
+    throw new Error("size must be between 180 and 700.");
+  const coordinates = diagramToggle(
+    data.coordinates,
+    cfg.coordinates,
+    "coordinates",
+  );
+  if (data.variation !== undefined && !/^V[1-9]\d*$/.test(data.variation))
+    throw Error("variation must be a diagram label such as V1.");
+  const variation = data.variation ? ` data-variation="${data.variation}"` : "";
+  const numbered = diagramToggle(data.number, cfg.numbered, "number");
+  const { marks, circles, arrows } = drawingLayers(data, flip);
+  let squares = "",
+    pieces = "",
+    labels = "";
+  for (let r = 0; r < 8; r++)
+    for (let f = 0; f < 8; f++) {
+      const origR = flip ? 7 - r : r,
+        origF = flip ? 7 - f : f,
+        piece = board[origR][origF],
+        x = cfg.offset + f * cfg.square,
+        y = cfg.offset + r * cfg.square;
+      const light = (r + f) % 2 === 0;
+      squares += `<rect x="${x}" y="${y}" width="${cfg.square}" height="${cfg.square}" fill="${light ? cfg.light : cfg.dark}"/>`;
+      if (piece) {
+        pieces += `<g transform="translate(${x} ${y}) scale(${cfg.square / cfg.pieceViewBox})">${SHAPES[piece]}</g>`;
+      }
+    }
+  if (coordinates)
+    for (let n = 0; n < 8; n++) {
+      const file = flip ? alpha[7 - n] : alpha[n],
+        rank = flip ? n + 1 : 8 - n;
+      labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank}</text>`;
+    }
   // Remove only the coordinate gutter when labels are disabled.
   const inset = coordinates ? 0 : cfg.offset - 2;
   const viewSize = cfg.viewBox - 2 * inset;
@@ -451,6 +457,7 @@ function formatMoveText(text) {
 }
 // 05. Move notation and comment parser
 function movesFence(content, warnings = [], env = null) {
+  content = visibleComment(content).replace(/\{\s*\}/g, "");
   const lines = content.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
   const variations = [];
   let inComment = false;

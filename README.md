@@ -52,6 +52,8 @@ Replace the placeholder with the SHA. For an existing checkout of that revision,
 
 ## Keyboard controls and PGN support
 
+- Imported clock, elapsed time, engine evaluation and drawing tags stay in annotated PGN and project files. The reader, editor comments and published lessons hide the tag text. Both boards and published diagrams show colored arrows (`[%cal]`) and circles (`[%csl]`).
+
 - Tab into the board, move with the arrow keys, and use Enter or Space to select a piece and its destination. Escape clears the selection. Tab leaves the board.
 - In the move tree, use Left and Right to step through moves and Home or End to reach the start or end of the line.
 - Choose promotion with the piece buttons or Q, R, B or N. Escape cancels.

@@ -343,6 +343,14 @@ try {
     await square("a1").click();
     await a.locator('#promotion [data-piece="r"]').click();
     await a.locator('#board [aria-label="a1 Black r"]').waitFor();
+    await load("1. d4 {Note [%clk 0:03:00] [%cal Gd4e5] [%csl Rd4]} Nf6 *");
+    await a.locator("#tree .comment[data-comment-node]").first().click();
+    assert.equal(await a.locator("#after").inputValue(), "Note");
+    assert.equal(await a.locator("#board .board-arrow").count(), 1);
+    assert.equal(await a.locator("#board .board-circle").count(), 1);
+    await a.locator("#after").fill("Edited");
+    await action("annotated");
+    assert.match(await a.locator("#output-text").textContent(), /Edited .*%clk.*%cal.*%csl/);
     const exported = await load(game);
     for (const tok of ["Player A", "$1", "Plan", "[%clk", "c5", "Bf4"])
       assert(exported.includes(tok));

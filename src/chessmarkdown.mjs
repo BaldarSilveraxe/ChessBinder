@@ -1,5 +1,6 @@
+import { visibleComment } from "./shared/pgn-comments.mjs";
 import { openingNote } from "./openings.mjs";
-import { markerData } from "./markers.mjs";
+import { displayMarker } from "./markers.mjs";
 import { moveName, movePrefix } from "./game-tree.mjs";
 import { tagText, comment } from "./pgn-serializer.mjs";
 function fence(kind, body) {
@@ -11,7 +12,7 @@ function fence(kind, body) {
   return f + kind + "\n" + body + "\n" + f;
 }
 function diagramBlock(n, marker = n.marker) {
-  let d = markerData(n, marker || {});
+  let d = displayMarker(n, marker || {});
   return Object.entries(d)
     .map(([k, v]) => k + ": " + v)
     .join("\n");
@@ -21,7 +22,8 @@ function diagramBlock(n, marker = n.marker) {
 function publishMoves(root, tags, options, mark, onVariationDiagram) {
   let lines = [];
   const addComment = (text) => {
-    if (text) lines.push(comment(text));
+    const clean = visibleComment(text);
+    if (clean) lines.push(comment(clean));
   };
   const diagram = (node) => {
     if (mark && node.marker) {
@@ -37,7 +39,8 @@ function publishMoves(root, tags, options, mark, onVariationDiagram) {
       const white = node.parent.fen.split(" ")[1] === "w";
       const move = [node.move.san, ...node.nags.map((n) => "$" + n)].join(" ");
       addComment(node.before);
-      if (!white && pair && !node.before) lines[lines.length - 1] += " " + move;
+      if (!white && pair && !visibleComment(node.before))
+        lines[lines.length - 1] += " " + move;
       else lines.push(movePrefix(node) + " " + move);
       const opening = options.exportOpenings && openingNote(node);
       if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] — "));
@@ -62,7 +65,7 @@ function publishMoves(root, tags, options, mark, onVariationDiagram) {
         !marked &&
         !reference &&
         !opening &&
-        !node.after &&
+        !visibleComment(node.after) &&
         !alternatives.length;
       node = node.children[0];
       siblings = true;
@@ -91,7 +94,7 @@ function markdownParts(root, tags, options) {
       parts.push({
         type: "chess",
         text: diagramBlock(node),
-        data: markerData(node),
+        data: displayMarker(node),
       });
     },
     (node) => variationDiagrams.push(node),
@@ -100,7 +103,7 @@ function markdownParts(root, tags, options) {
   if (variationDiagrams.length) {
     parts.push({ type: "heading", text: "Variation diagrams" });
     for (const [index, n] of variationDiagrams.entries()) {
-      const data = markerData(n);
+      const data = displayMarker(n);
       data.variation = "V" + (index + 1);
       data.caption = [moveName(n), data.caption].filter(Boolean).join(" — ");
       parts.push({

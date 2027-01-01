@@ -47,6 +47,19 @@ export async function testViewer(browser, origin) {
     await at("3. Bf4");
     assert.equal(await p.locator("#controls button").count(), 4);
     assert.equal(await p.locator("#play,#delay,#pause,#back").count(), 0);
+    await paste(
+      "1. d4 {[%clk 0:03:00]} Nf6 2. Nf3 {Plan [%eval 0.18] [%cal Gf3e5] [%csl Rd4]} e6 *",
+    );
+    assert.deepEqual(await p.locator("#book .move").allTextContents(), [
+      "1. d4",
+      "Nf6",
+      "2. Nf3",
+      "2... e6",
+    ]);
+    assert.equal(await p.innerText("#book p"), "Plan");
+    await click("#book .move:nth-of-type(3)");
+    assert.equal(await p.locator("#board .board-arrow").count(), 1);
+    assert.equal(await p.locator("#board .board-circle").count(), 1);
     await paste("1. e4 e5 (1... d6) 2. Nf3 *");
     assert.equal((await p.innerText("#book")).split("1... d6").length, 2);
     await click("summary");

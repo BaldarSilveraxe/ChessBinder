@@ -5,7 +5,7 @@ import {
   SHAPES,
   nagSymbol,
 } from "./shared/renderer.mjs";
-import { markerData } from "./markers.mjs";
+import { markerData, displayMarker } from "./markers.mjs";
 import { moveName } from "./game-tree.mjs";
 
 const ns = "http://www.w3.org/2000/svg";
@@ -22,7 +22,7 @@ const colors = [
 
 // Use the same SVG layout and marker layers as the printed diagrams.
 export function drawBoard(container, caption, node, previous, black, options) {
-  const data = markerData(node, options.hide ? {} : node.marker || {});
+  const data = options.hide ? markerData(node, {}) : displayMarker(node);
   container.innerHTML = diagram(
     {
       ...data,
@@ -77,7 +77,10 @@ export function drawBoard(container, caption, node, previous, black, options) {
       if (!p) return;
       const [dx, dy] = xy(a).map((v, i) => v - xy(b)[i]);
       const wrapper = document.createElementNS(ns, "g");
-      svg.insertBefore(wrapper, svg.querySelector(".board-coordinates"));
+      svg.insertBefore(
+        wrapper,
+        svg.querySelector(".board-arrow,.board-circle,.board-coordinates"),
+      );
       wrapper.append(p);
       const final = p.innerHTML;
       if (promote)
