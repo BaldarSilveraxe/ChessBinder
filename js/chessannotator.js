@@ -37,6 +37,38 @@
     return merged;
   }
 
+  // src/review-progress.mjs
+  function reviewProgress(host) {
+    let timer;
+    const label = document.createElement("span");
+    const count = document.createElement("span");
+    const bar = document.createElement("progress");
+    bar.setAttribute("aria-label", "Stockfish review progress");
+    function message(text = "") {
+      clearTimeout(timer);
+      host.hidden = !text;
+      host.textContent = text;
+    }
+    function update(done, total) {
+      if (bar.parentNode !== host) {
+        message();
+        host.hidden = false;
+        label.textContent = "Reviewing with Stockfish for \u25C7 Critical Moments";
+        host.replaceChildren(label, count, bar);
+      }
+      count.textContent = done + " of " + total;
+      bar.max = total;
+      bar.value = done;
+    }
+    function complete(found, skipped = 0) {
+      message(
+        "Stockfish review complete \xB7 " + found + " critical moment" + (found === 1 ? "" : "s") + (skipped ? " \xB7 " + skipped + " skipped" : "")
+      );
+      if (!skipped) timer = setTimeout(() => message(), 4500);
+    }
+    return { message, update, complete };
+  }
+
   // node_modules/chess.js/dist/esm/chess.js
   function rootNode(comment2) {
     return comment2 !== null ? { comment: comment2, variations: [] } : { variations: [] };
@@ -3709,6 +3741,8 @@
         const board = new Chess(fen);
         if (board.isCheckmate()) return { mate: 0 };
         if (board.isDraw()) return { cp: 0 };
+        worker.postMessage("ucinewgame");
+        await request("isready", "readyok");
         worker.postMessage("position fen " + fen);
         return request("go depth " + depth, "bestmove");
       },
@@ -3778,7 +3812,7 @@
   // src/review.mjs
   var key2 = "chessBinder.review.v1";
   function createReview($2) {
-    const enabled = $2("review-enabled"), threshold = $2("review-threshold"), depth = $2("review-depth"), scope = $2("review-scope"), progress = $2("review-progress");
+    const enabled = $2("review-enabled"), threshold = $2("review-threshold"), depth = $2("review-depth"), scope = $2("review-scope"), progress = reviewProgress($2("review-progress"));
     for (const cp of thresholds)
       threshold.add(new Option((cp / 100).toFixed(2) + " pawns", String(cp)));
     let prefs = {};
@@ -3817,19 +3851,19 @@
       job?.stop();
       job = null;
       sequence = [];
-      progress.textContent = "";
+      progress.message();
     }
     async function run(nodes) {
       let engine;
       try {
-        progress.textContent = "Loading engine\u2026";
+        let found = 0;
         job = engine = evaluator(cache2);
         let skipped = 0;
         let done = 0;
         for (const n of nodes) {
           if (job !== engine) return;
           if (!results.has(n)) {
-            progress.textContent = "Reviewing game \xB7 " + done + " of " + nodes.length;
+            progress.update(done, nodes.length);
             const result = await engine.evaluate(
               n,
               depth.value,
@@ -3842,12 +3876,13 @@
               draw(n);
             }
           }
+          if (meets(results.get(n), Number(threshold.value))) found++;
           done++;
         }
-        progress.textContent = skipped ? "Review complete \xB7 " + skipped + " skipped" : "Review complete";
+        progress.complete(found, skipped);
       } catch {
         if (job === engine) {
-          progress.textContent = "Engine unavailable";
+          progress.message("Engine unavailable");
           sequence = [];
         }
       } finally {
@@ -3876,9 +3911,7 @@
       stop();
       sequence = nodes;
       if (!nodes.length)
-        progress.textContent = scope.value === "variation" ? "Select a variation" : "";
-      else if (nodes.every((n) => results.has(n)))
-        progress.textContent = "Review complete";
+        progress.message(scope.value === "variation" ? "Select a variation" : "");
       else run(nodes);
     }
     for (const control of [enabled, threshold, scope, depth])

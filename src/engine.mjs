@@ -132,6 +132,9 @@ export function stockfish() {
       const board = new Chess(fen);
       if (board.isCheckmate()) return { mate: 0 };
       if (board.isDraw()) return { cp: 0 };
+      // Each FEN/depth cache entry must be independent of search order.
+      worker.postMessage("ucinewgame");
+      await request("isready", "readyok");
       worker.postMessage("position fen " + fen);
       return request("go depth " + depth, "bestmove");
     },

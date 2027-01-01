@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="stylesheet" href="css/review.css" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ChessViewer · ChessBinder</title>
@@ -87,10 +88,10 @@
           <h1 id="names"></h1>
           <div id="opening"></div>
         </div>
+        <div class="stockfish-progress" id="reviewProgress" hidden></div>
         <div id="book" tabindex="0" aria-label="Game notation"></div>
         <footer>
           <span id="storageWarning" role="alert" hidden></span>
-          <small id="reviewProgress"></small>
           <span id="status" role="status"></span
           ><button id="edit">Open in ChessAnnotator ↗</button>
         </footer>

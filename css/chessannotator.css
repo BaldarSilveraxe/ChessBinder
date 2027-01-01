@@ -1227,12 +1227,6 @@ dialog pre {
   color: #a42a26;
 }
 
-#review-progress {
-  float: right;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
-}
 .tree .review-diamond {
   cursor: default;
   padding: 0 3px;

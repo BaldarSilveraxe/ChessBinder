@@ -1,8 +1,9 @@
 import { evaluator } from "./evaluator.mjs";
 import { meets, reviewNodes } from "./engine.mjs";
-const cache = new WeakMap();
-// One worker per enabled session. Recheck the reader's position between
-// searches so jumping around never queues a backlog of obsolete requests.
+import { START } from "./constants.mjs";
+const meterCache = new WeakMap();
+const reviewCache = new WeakMap();
+
 export function startReview(
   root,
   current,
@@ -10,30 +11,43 @@ export function startReview(
   display,
   mark,
   fail,
-  progress = () => {},
+  progress,
 ) {
-  const engine = evaluator(cache);
+  const meter = evaluator(meterCache);
+  const engine = evaluator(reviewCache);
   let closed = false,
-    running = false;
-  const queue = options.diamonds ? reviewNodes(root, root, "all") : [];
-  let index = 0,
-    skipped = 0;
-  async function run() {
-    if (running || closed) return;
-    running = true;
+    busy = false,
+    started = false;
+  const standard = (node) => node === root && node.fen === START;
+
+  async function live() {
+    if (closed || !options.meter) return;
+    // Rewind is immediate even if a previous search is still pending.
+    if (standard(current())) return display({ cp: 0 });
+    if (busy) return;
+    busy = true;
     try {
-      while (!closed) {
-        if (options.meter) {
-          const node = current();
-          const value = await engine.score(node);
-          if (closed) return;
-          if (current() !== node) continue;
-          display(value);
-        }
-        if (index >= queue.length) break;
-        progress("Reviewing game · " + index + " of " + queue.length);
-        const node = queue[index++];
-        const threshold = Number(options.threshold);
+      while (!closed && !standard(current())) {
+        const node = current();
+        const value = await meter.score(node);
+        if (closed) return;
+        if (node === current()) return display(value);
+      }
+    } catch {
+      if (!closed) fail();
+    } finally {
+      busy = false;
+    }
+  }
+  async function review() {
+    const queue = reviewNodes(root, root, "all");
+    const threshold = Number(options.threshold);
+    let found = 0,
+      skipped = 0,
+      done = 0;
+    try {
+      for (const node of queue) {
+        progress.update(done, queue.length);
         const result = await engine.evaluate(
           node,
           options.reviewDepth,
@@ -41,26 +55,32 @@ export function startReview(
         );
         if (closed) return;
         if (result === undefined) skipped++;
-        if (meets(result, threshold)) mark(node);
-        if (index === queue.length)
-          progress(
-            skipped
-              ? "Review complete · " + skipped + " skipped"
-              : "Review complete",
-          );
+        if (meets(result, threshold)) {
+          mark(node);
+          found++;
+        }
+        done++;
       }
+      if (done) progress.complete(found, skipped);
     } catch {
-      if (!closed) {
-        stop();
-        fail();
-      }
+      if (!closed) progress.message("Review unavailable");
     } finally {
-      running = false;
+      engine.stop();
+    }
+  }
+  function run() {
+    if (closed) return;
+    live();
+    if (!started && options.diamonds) {
+      started = true;
+      review();
     }
   }
   function stop() {
     closed = true;
     engine.stop();
+    meter.stop();
+    progress.message();
   }
   return { run, stop };
 }
