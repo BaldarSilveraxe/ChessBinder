@@ -623,6 +623,8 @@ try {
     assert(!(await engineToggle.isChecked()));
     assert.equal(await a.locator("#review-threshold").inputValue(), "50");
     assert.equal(await a.locator("#review-scope").inputValue(), "main");
+    assert.equal(await a.locator("#review-depth").inputValue(), "standard");
+    await a.locator("#review-depth").selectOption("quick");
     await engineToggle.check();
     await closeSettings();
     await a
@@ -645,6 +647,7 @@ try {
     assert.equal(await a.locator("#output-text").textContent(), original);
     await action("engine");
     await a.locator("#review-threshold").selectOption("200");
+    await a.locator("#review-progress").filter({ hasText: "Review complete" }).waitFor();
     assert.equal(
       await a.locator("#review-progress").textContent(),
       "Review complete",

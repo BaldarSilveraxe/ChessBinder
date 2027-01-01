@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assessment,
-  borderline,
   meets,
   reviewNodes,
   thresholds,
@@ -25,7 +24,6 @@ test("mover-relative centipawn loss uses inclusive thresholds for either side", 
     const score = (n) => assessment({ cp: 0 }, { cp: n });
     assert.equal(meets(score(threshold - 1), threshold), false);
     assert.equal(meets(score(threshold), threshold), true);
-    assert.ok(borderline(score(threshold + 2)));
   }
   assert.equal(assessment({ cp: 30 }, { cp: 70 }).reason, "Mistake");
   assert.equal(assessment({ cp: 150 }, { cp: 50 }).reason, "Blunder");

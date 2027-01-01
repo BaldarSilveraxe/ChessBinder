@@ -18,7 +18,7 @@ import {
   applyFigurineNotation,
 } from "./shared/renderer.mjs";
 import { copyText, downloadFile } from "./export.mjs";
-import { thresholds } from "./engine.mjs";
+import { setupDepth, thresholds } from "./engine.mjs";
 import { drawBoard } from "./viewer-board.mjs";
 import { positionNag } from "./position-nag.mjs";
 import { startReview } from "./viewer-engine.mjs";
@@ -42,6 +42,7 @@ let games, game, current, black, opts, review;
 const trail = [];
 const nodes = new Map();
 const prefKey = "chessViewer.settings.1";
+setupDepth($("reviewDepth"));
 for (const cp of thresholds)
   $("threshold").add(new Option(String(cp / 100), String(cp)));
 $("threshold").value = "50";
@@ -65,6 +66,7 @@ function preferences() {
   $("features").hidden = !opts.engine;
   $("speed").disabled = !opts.animate;
   $("floating").disabled = !opts.meter;
+  $("reviewDepth").disabled = !opts.diamonds;
   $("threshold").disabled = !opts.diamonds;
   document.documentElement.style.setProperty("--size", opts.size / 100);
   try {
@@ -357,6 +359,7 @@ function display(value) {
 function render() {
   review?.stop();
   review = null;
+  $("reviewProgress").textContent = "";
   notation();
   $("status").textContent = "";
   $("bar").hidden = true;
@@ -373,8 +376,10 @@ function render() {
       (n) => ($("m" + n.id).nextElementSibling.hidden = false),
       () => {
         $("bar").hidden = true;
+        $("reviewProgress").textContent = "";
         $("status").textContent = "Engine unavailable";
       },
+      (message) => ($("reviewProgress").textContent = message),
     );
   }
   navigate(current, false);

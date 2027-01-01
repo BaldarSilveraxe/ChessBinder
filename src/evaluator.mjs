@@ -1,4 +1,10 @@
-import { stockfish, assessment, borderline, ScoreTimeout } from "./engine.mjs";
+import {
+  stockfish,
+  assessment,
+  meets,
+  reviewDepths,
+  ScoreTimeout,
+} from "./engine.mjs";
 
 // Each reviewer serializes its searches. Only completed scores may be reused
 // between jobs. Timeouts belong to this run and can be retried on a new run.
@@ -45,9 +51,13 @@ export function evaluator(cache = new WeakMap(), factory = stockfish) {
   }
   return {
     score,
-    async evaluate(node) {
-      const result = await compare(node, 12);
-      return borderline(result) ? compare(node, 15) : result;
+    async evaluate(node, mode = "standard", threshold = 50) {
+      const [initial, confirm] = reviewDepths[mode];
+      const result = await compare(node, initial);
+      if (result === undefined) return undefined;
+      // Include near misses and mate transitions. Never publish a first pass.
+      if (!meets(result, threshold - 20)) return null;
+      return compare(node, confirm);
     },
     stop() {
       stopped = true;

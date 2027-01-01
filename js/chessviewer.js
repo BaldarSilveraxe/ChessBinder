@@ -8659,8 +8659,19 @@
   function meets(result, threshold) {
     return !!result && (result.cp === void 0 || result.cp >= threshold);
   }
-  function borderline(result) {
-    return !!result && (result.cp === void 0 || thresholds.some((t) => Math.abs(result.cp - t) <= 10));
+  var reviewDepths = {
+    quick: [12, 15],
+    standard: [18, 20],
+    deep: [20, 22]
+  };
+  function setupDepth(select, saved) {
+    for (const [name, [initial, confirm2]] of Object.entries(reviewDepths)) {
+      const label = name[0].toUpperCase() + name.slice(1);
+      select.add(
+        new Option(label + " (" + initial + " / " + confirm2 + ")", name)
+      );
+    }
+    select.value = Object.hasOwn(reviewDepths, saved) ? saved : "standard";
   }
   function createWorker() {
     const packed = document.getElementById("packed-engine");
@@ -8881,7 +8892,7 @@
   }
 
   // src/evaluator.mjs
-  function evaluator(cache = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
+  function evaluator(cache2 = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
     const skipped = /* @__PURE__ */ new WeakSet();
     let worker, stopped = false;
     function check() {
@@ -8890,7 +8901,7 @@
     async function score(node3, depth = 12) {
       check();
       if (skipped.has(node3)) return null;
-      const saved = cache.get(node3) || {};
+      const saved = cache2.get(node3) || {};
       if (saved[depth]) return saved[depth];
       if (!worker) {
         worker = factory();
@@ -8901,7 +8912,7 @@
         const value = await worker.score(node3.fen, depth);
         check();
         saved[depth] = value;
-        cache.set(node3, saved);
+        cache2.set(node3, saved);
         return value;
       } catch (error) {
         if (stopped || !(error instanceof ScoreTimeout)) throw error;
@@ -8919,9 +8930,12 @@
     }
     return {
       score,
-      async evaluate(node3) {
-        const result = await compare(node3, 12);
-        return borderline(result) ? compare(node3, 15) : result;
+      async evaluate(node3, mode = "standard", threshold = 50) {
+        const [initial, confirm2] = reviewDepths[mode];
+        const result = await compare(node3, initial);
+        if (result === void 0) return void 0;
+        if (!meets(result, threshold - 20)) return null;
+        return compare(node3, confirm2);
       },
       stop() {
         stopped = true;
@@ -8932,11 +8946,13 @@
   }
 
   // src/viewer-engine.mjs
-  function startReview(root, current2, options, display2, mark, fail) {
-    const engine = evaluator();
+  var cache = /* @__PURE__ */ new WeakMap();
+  function startReview(root, current2, options, display2, mark, fail, progress = () => {
+  }) {
+    const engine = evaluator(cache);
     let closed = false, running = false;
     const queue = options.diamonds ? reviewNodes(root, root, "all") : [];
-    let index = 0;
+    let index = 0, skipped = 0;
     async function run() {
       if (running || closed) return;
       running = true;
@@ -8950,9 +8966,21 @@
             display2(value);
           }
           if (index >= queue.length) break;
+          progress("Reviewing game \xB7 " + index + " of " + queue.length);
           const node3 = queue[index++];
-          const result = await engine.evaluate(node3);
-          if (!closed && meets(result, Number(options.threshold))) mark(node3);
+          const threshold = Number(options.threshold);
+          const result = await engine.evaluate(
+            node3,
+            options.reviewDepth,
+            threshold
+          );
+          if (closed) return;
+          if (result === void 0) skipped++;
+          if (meets(result, threshold)) mark(node3);
+          if (index === queue.length)
+            progress(
+              skipped ? "Review complete \xB7 " + skipped + " skipped" : "Review complete"
+            );
         }
       } catch {
         if (!closed) {
@@ -8994,6 +9022,7 @@
   var trail = [];
   var nodes = /* @__PURE__ */ new Map();
   var prefKey = "chessViewer.settings.1";
+  setupDepth($("reviewDepth"));
   for (const cp of thresholds)
     $("threshold").add(new Option(String(cp / 100), String(cp)));
   $("threshold").value = "50";
@@ -9015,6 +9044,7 @@
     $("features").hidden = !opts.engine;
     $("speed").disabled = !opts.animate;
     $("floating").disabled = !opts.meter;
+    $("reviewDepth").disabled = !opts.diamonds;
     $("threshold").disabled = !opts.diamonds;
     document.documentElement.style.setProperty("--size", opts.size / 100);
     try {
@@ -9256,6 +9286,7 @@
   function render() {
     review?.stop();
     review = null;
+    $("reviewProgress").textContent = "";
     notation();
     $("status").textContent = "";
     $("bar").hidden = true;
@@ -9272,8 +9303,10 @@
         (n) => $("m" + n.id).nextElementSibling.hidden = false,
         () => {
           $("bar").hidden = true;
+          $("reviewProgress").textContent = "";
           $("status").textContent = "Engine unavailable";
-        }
+        },
+        (message) => $("reviewProgress").textContent = message
       );
     }
     navigate(current, false);

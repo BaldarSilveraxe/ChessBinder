@@ -23,10 +23,10 @@ test("Skip a timed-out position and both dependent comparisons, restart and keep
       stops++;
     },
   }));
-  assert.equal(await engine.evaluate(a), undefined);
-  assert.equal(await engine.evaluate(b), undefined);
+  assert.equal(await engine.evaluate(a, "quick"), undefined);
+  assert.equal(await engine.evaluate(b, "quick"), undefined);
   assert.equal(await engine.score(a), null);
-  assert.equal((await engine.evaluate(c)).cp, 80);
+  assert.equal((await engine.evaluate(c, "quick")).cp, 80);
   assert.deepEqual(await engine.score(root), { cp: 40 });
   assert.deepEqual(calls, [
     ["root", 12],
@@ -50,7 +50,7 @@ test("Failed confirmation never promotes a preliminary diamond", async () => {
       return { cp: 25 };
     },
   }));
-  assert.equal(await engine.evaluate(a), undefined);
+  assert.equal(await engine.evaluate(a, "quick"), undefined);
   engine.stop();
 });
 test("Stop discards late results, startup failures remain fatal", async () => {
@@ -81,4 +81,47 @@ test("Stop discards late results, startup failures remain fatal", async () => {
   }));
   await assert.rejects(failed.score(a), /startup/);
   failed.stop();
+});
+
+test("14.g5 against TheShreshti crosses the threshold at Standard depth", async () => {
+  const move = {
+    parent: {
+      fen: "r2qr1k1/1pp3p1/p1nbppNp/3p4/3PnBPP/2PQPN2/PP3P2/R3K2R w KQ - 2 14",
+    },
+    fen: "r2qr1k1/1pp3p1/p1nbppNp/3p2P1/3PnB1P/2PQPN2/PP3P2/R3K2R b KQ - 0 14",
+  };
+  // Recorded mover-relative scores from sequential game reviews.
+  const scores = { 12: [41, -34], 18: [42, 61], 20: [54, 64] };
+  const calls = [];
+  const engine = evaluator(new WeakMap(), () => ({
+    start() {},
+    stop() {},
+    score(fen, depth) {
+      calls.push(depth);
+      return { cp: scores[depth][fen === move.fen ? 1 : 0] };
+    },
+  }));
+  assert.equal(await engine.evaluate(move, "quick"), null);
+  assert.equal((await engine.evaluate(move)).cp, 118);
+  assert.equal(await engine.evaluate(move, "standard", 150), null);
+  assert.equal((await engine.evaluate(move, "standard", 100)).cp, 118);
+  assert.deepEqual(calls, [12, 12, 18, 18, 20, 20]);
+  engine.stop();
+});
+
+test("Deep rechecks the inclusive 20 cp margin, large losses and mates", async () => {
+  for (const initial of [{ cp: 54 }, { cp: 55 }, { cp: 500 }, { mate: 3 }]) {
+    const calls = [];
+    const engine = evaluator(new WeakMap(), () => ({
+      start() {},
+      stop() {},
+      score(fen, depth) {
+        calls.push(depth);
+        return fen === "a" && depth === 20 ? initial : { cp: 0 };
+      },
+    }));
+    assert.equal(await engine.evaluate(a, "deep", 75), null);
+    assert.deepEqual(calls, initial.cp === 54 ? [20, 20] : [20, 20, 22, 22]);
+    engine.stop();
+  }
 });

@@ -90,6 +90,7 @@
         <div id="book" tabindex="0" aria-label="Game notation"></div>
         <footer>
           <span id="storageWarning" role="alert" hidden></span>
+          <small id="reviewProgress"></small>
           <span id="status" role="status"></span
           ><button id="edit">Open in ChessAnnotator ↗</button>
         </footer>
@@ -167,6 +168,10 @@
             ><input id="diamonds" type="checkbox" /> Review diamonds ◇ including
             variations</label
           >
+          <label
+            >Review depth
+            <select id="reviewDepth"></select
+          ></label>
           <label
             >Threshold in pawns
             <select id="threshold"></select
