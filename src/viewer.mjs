@@ -41,6 +41,7 @@ if (self !== top) {
 const book = $("book");
 const progress = reviewProgress($("reviewProgress"));
 let games, game, current, black, opts, review;
+let projectOpenings;
 const trail = [];
 const nodes = new Map();
 const prefKey = "chessViewer.settings.1";
@@ -63,8 +64,10 @@ try {
         c[prop(c)] = value;
     }
 } catch {}
+let defaultOpenings = $("showOpenings").checked;
 function preferences() {
   opts = Object.fromEntries(controls.map((c) => [c.id, c[prop(c)]]));
+  $("showOpenings").disabled = opts.hide;
   $("features").hidden = !opts.engine;
   $("speed").disabled = !opts.animate;
   $("floating").disabled = !opts.meter;
@@ -72,7 +75,8 @@ function preferences() {
   $("threshold").disabled = !opts.diamonds;
   document.documentElement.style.setProperty("--size", opts.size / 100);
   try {
-    localStorage.setItem(prefKey, JSON.stringify(opts));
+    if (projectOpenings === undefined) defaultOpenings = opts.showOpenings;
+    localStorage.setItem(prefKey, JSON.stringify({ ...opts, showOpenings: defaultOpenings }));
   } catch {}
 }
 preferences();
@@ -111,14 +115,15 @@ function remember() {
     black,
     closed: game.closed || [],
   };
-  session?.save({ activeIndex, positions });
+  session?.save({ activeIndex, positions, showOpenings: opts.showOpenings });
 }
 async function read(text, example = false, bookmark = null) {
   const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
   if (text.length > (project ? 20000000 : 5000000))
     throw Error("File too large.");
+  const data = project ? parseProjectMarkdown(text) : null;
   const collection = project
-    ? validateCollection(parseProjectMarkdown(text))
+    ? validateCollection(data)
     : { games: parsePGNCollection(text), activeGame: 0 };
   if (!collection.games.length) throw Error("No games found.");
   if (!restoring && session) {
@@ -129,6 +134,13 @@ async function read(text, example = false, bookmark = null) {
       document.body.inert = false;
     }
   }
+  // A project supplies the initial display setting. A reader's override
+  // stays with its bookmark and never changes the imported project.
+  projectOpenings = typeof data?.options?.showOpenings === "boolean"
+    ? data.options.showOpenings : undefined;
+  $("showOpenings").checked = typeof bookmark?.showOpenings === "boolean"
+    ? bookmark.showOpenings : projectOpenings ?? defaultOpenings;
+  preferences();
   positions = bookmark?.positions || {};
   games = collection.games;
   if (example) {
@@ -239,7 +251,7 @@ function notation() {
   let diagrams = 0,
     variations = 0;
   const note = (s) => (!opts.hide && s ? "<p>" + esc(s) + "</p>" : "");
-  function entry(n, side, pair = false) {
+  function entry(n, side, pair = false, label = "") {
     nodes.set(n.id, n);
     let html = note(visibleComment(n.before));
     if (n.move)
@@ -270,6 +282,7 @@ function notation() {
         label +
         '">↩</button>';
     }
+    if (label) html += '<p class="opening-note">' + esc(label) + "</p>";
     html += note(visibleComment(n.after));
     if (!opts.hide && n.marker)
       html +=
@@ -285,10 +298,14 @@ function notation() {
       first = true,
       pair = false;
     for (; n; n = n.children[0]) {
-      html += entry(n, side, pair);
+      const name = opts.showOpenings && !opts.hide ? openingNote(n) : "";
+      let label = name.replace(/^([A-E]\d{2}) — /, "[$1] — ");
+      if (label && (n.after.includes(label) || n.before.includes(label) || n.before.includes(name)))
+        label = "";
+      html += entry(n, side, pair, label);
       pair =
         n.parent.fen.split(" ")[1] === "w" &&
-        (opts.hide || (!visibleComment(n.after) && !n.marker)) &&
+        (opts.hide || (!label && !visibleComment(n.after) && !n.marker)) &&
         ((first && side) || n.parent.children.length === 1);
       if (!first || !side)
         for (const alt of n.parent.children.slice(1)) {

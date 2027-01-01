@@ -231,6 +231,10 @@ h2 {
     italic 17px Georgia,
     serif;
 }
+#book .opening-note {
+  color: var(--teal);
+  font: italic 17px/1.4 Georgia, serif;
+}
 #book {
   flex: 1;
   overflow: auto;

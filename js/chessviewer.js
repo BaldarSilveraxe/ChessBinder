@@ -9071,6 +9071,7 @@
   var black;
   var opts;
   var review;
+  var projectOpenings;
   var trail = [];
   var nodes = /* @__PURE__ */ new Map();
   var prefKey = "chessViewer.settings.1";
@@ -9091,8 +9092,10 @@
       }
   } catch {
   }
+  var defaultOpenings = $("showOpenings").checked;
   function preferences() {
     opts = Object.fromEntries(controls.map((c) => [c.id, c[prop(c)]]));
+    $("showOpenings").disabled = opts.hide;
     $("features").hidden = !opts.engine;
     $("speed").disabled = !opts.animate;
     $("floating").disabled = !opts.meter;
@@ -9100,7 +9103,8 @@
     $("threshold").disabled = !opts.diamonds;
     document.documentElement.style.setProperty("--size", opts.size / 100);
     try {
-      localStorage.setItem(prefKey, JSON.stringify(opts));
+      if (projectOpenings === void 0) defaultOpenings = opts.showOpenings;
+      localStorage.setItem(prefKey, JSON.stringify({ ...opts, showOpenings: defaultOpenings }));
     } catch {
     }
   }
@@ -9135,13 +9139,14 @@
       black,
       closed: game.closed || []
     };
-    session?.save({ activeIndex, positions });
+    session?.save({ activeIndex, positions, showOpenings: opts.showOpenings });
   }
   async function read(text, example = false, bookmark = null) {
     const project = /^\s*# ChessPGNMarkdown\s*$/m.test(text);
     if (text.length > (project ? 2e7 : 5e6))
       throw Error("File too large.");
-    const collection = project ? validateCollection(parseProjectMarkdown(text)) : { games: parsePGNCollection(text), activeGame: 0 };
+    const data = project ? parseProjectMarkdown(text) : null;
+    const collection = project ? validateCollection(data) : { games: parsePGNCollection(text), activeGame: 0 };
     if (!collection.games.length) throw Error("No games found.");
     if (!restoring && session) {
       document.body.inert = true;
@@ -9151,6 +9156,9 @@
         document.body.inert = false;
       }
     }
+    projectOpenings = typeof data?.options?.showOpenings === "boolean" ? data.options.showOpenings : void 0;
+    $("showOpenings").checked = typeof bookmark?.showOpenings === "boolean" ? bookmark.showOpenings : projectOpenings ?? defaultOpenings;
+    preferences();
     positions = bookmark?.positions || {};
     games = collection.games;
     if (example) {
@@ -9254,7 +9262,7 @@
     nodes.clear();
     let diagrams = 0, variations = 0;
     const note = (s) => !opts.hide && s ? "<p>" + esc(s) + "</p>" : "";
-    function entry(n, side, pair = false) {
+    function entry(n, side, pair = false, label = "") {
       nodes.set(n.id, n);
       let html = note(visibleComment(n.before));
       if (n.move)
@@ -9263,9 +9271,10 @@
         ) + (opts.hide ? "" : n.nags.map((k) => nagSymbol(k) || "$" + k).join("")) + '</button><span class="diamond" hidden>\u25C7</span>';
       if (side && !n.children.length) {
         const target = resumeAt(n);
-        const label = esc("Return to " + moveName(target));
-        html += '<button class="resume" id="return-' + n.id + '" data-node="' + target.id + '" title="' + label + '" aria-label="' + label + '">\u21A9</button>';
+        const label2 = esc("Return to " + moveName(target));
+        html += '<button class="resume" id="return-' + n.id + '" data-node="' + target.id + '" title="' + label2 + '" aria-label="' + label2 + '">\u21A9</button>';
       }
+      if (label) html += '<p class="opening-note">' + esc(label) + "</p>";
       html += note(visibleComment(n.after));
       if (!opts.hide && n.marker)
         html += '<button class="ref" data-ref="' + n.id + '">Diagram ' + (side ? "V" + ++variations : ++diagrams) + "</button>";
@@ -9274,8 +9283,12 @@
     function line(n, side = false) {
       let html = "", first = true, pair = false;
       for (; n; n = n.children[0]) {
-        html += entry(n, side, pair);
-        pair = n.parent.fen.split(" ")[1] === "w" && (opts.hide || !visibleComment(n.after) && !n.marker) && (first && side || n.parent.children.length === 1);
+        const name = opts.showOpenings && !opts.hide ? openingNote(n) : "";
+        let label = name.replace(/^([A-E]\d{2}) — /, "[$1] \u2014 ");
+        if (label && (n.after.includes(label) || n.before.includes(label) || n.before.includes(name)))
+          label = "";
+        html += entry(n, side, pair, label);
+        pair = n.parent.fen.split(" ")[1] === "w" && (opts.hide || !label && !visibleComment(n.after) && !n.marker) && (first && side || n.parent.children.length === 1);
         if (!first || !side)
           for (const alt of n.parent.children.slice(1)) {
             html += '<details open><summary aria-label="Toggle variation"><span>' + esc(moveName(alt)) + "</span></summary>" + line(alt, true) + "</details>";
