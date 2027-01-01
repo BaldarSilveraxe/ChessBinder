@@ -629,7 +629,7 @@ try {
     await closeSettings();
     await a
       .locator("#review-progress")
-      .filter({ hasText: "Review complete" })
+      .filter({ hasText: "Stockfish review complete" })
       .waitFor({ timeout: 90000 });
     const flag = a
       .locator("#tree .move")
@@ -647,10 +647,10 @@ try {
     assert.equal(await a.locator("#output-text").textContent(), original);
     await action("engine");
     await a.locator("#review-threshold").selectOption("200");
-    await a.locator("#review-progress").filter({ hasText: "Review complete" }).waitFor();
+    await a.locator("#review-progress").filter({ hasText: "Stockfish review complete" }).waitFor();
     assert.equal(
       await a.locator("#review-progress").textContent(),
-      "Review complete",
+      "Stockfish review complete · 1 critical moment",
     );
     await engineToggle.uncheck();
     assert.equal(await a.locator(".review-diamond").count(), 0);

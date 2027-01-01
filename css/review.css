@@ -1,0 +1,24 @@
+.stockfish-progress:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 8px 10px;
+  font: 12px/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.stockfish-progress span + span { margin-left: auto; white-space: nowrap; }
+.stockfish-progress progress {
+  width: 100%;
+  height: 4px;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  appearance: none;
+  background: #85999c40;
+  accent-color: #379e93;
+}
+.stockfish-progress progress::-webkit-progress-bar { background: transparent; }
+.stockfish-progress progress::-webkit-progress-value { background: #379e93; }
+.stockfish-progress progress::-moz-progress-bar { background: #379e93; }

@@ -188,10 +188,18 @@ export async function testViewer(browser, origin) {
     assert.equal(await p.inputValue("#reviewDepth"), "standard");
     await p.selectOption("#reviewDepth", "quick");
     await click("#settings .close");
+    await p.waitForSelector("#reviewProgress progress, .diamond:visible");
     await p.waitForSelector(".diamond:visible", { timeout: 60000 });
     assert.equal(await p.locator("#number,#numberValue").count(), 0);
     const symbol = p.locator("#evaluation .nag");
     assert.match(await symbol.getAttribute("aria-label"), /Black.*decisive/);
+    await click("#first");
+    assert.match(await symbol.getAttribute("aria-label"), /Drawish/);
+    assert.equal(await p.locator("#fill").evaluate(el => el.style.transform), "translateY(50%)");
+    await p.locator("#reviewProgress").filter({ hasText: "critical moment" }).waitFor();
+    assert.match(await symbol.getAttribute("aria-label"), /Drawish/);
+    await click("#last");
+    await p.waitForSelector("#bar:not([aria-busy])");
     await click("#flip");
     assert.match(await symbol.getAttribute("aria-label"), /Black.*decisive/);
     await click("#options");

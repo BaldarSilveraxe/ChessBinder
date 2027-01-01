@@ -1,3 +1,4 @@
+import { reviewProgress } from "./review-progress.mjs";
 import { evaluator } from "./evaluator.mjs";
 import { meets, reviewNodes, setupDepth, thresholds } from "./engine.mjs";
 const key = "chessBinder.review.v1";
@@ -6,7 +7,7 @@ export function createReview($) {
     threshold = $("review-threshold"),
     depth = $("review-depth"),
     scope = $("review-scope"),
-    progress = $("review-progress");
+    progress = reviewProgress($("review-progress"));
   for (const cp of thresholds)
     threshold.add(new Option((cp / 100).toFixed(2) + " pawns", String(cp)));
   let prefs = {};
@@ -50,20 +51,19 @@ export function createReview($) {
     job?.stop();
     job = null;
     sequence = [];
-    progress.textContent = "";
+    progress.message();
   }
   async function run(nodes) {
     let engine;
     try {
-      progress.textContent = "Loading engine…";
+      let found = 0;
       job = engine = evaluator(cache);
       let skipped = 0;
       let done = 0;
       for (const n of nodes) {
         if (job !== engine) return;
         if (!results.has(n)) {
-          progress.textContent =
-            "Reviewing game · " + done + " of " + nodes.length;
+          progress.update(done, nodes.length);
           const result = await engine.evaluate(
             n,
             depth.value,
@@ -76,14 +76,13 @@ export function createReview($) {
             draw(n);
           }
         }
+        if (meets(results.get(n), Number(threshold.value))) found++;
         done++;
       }
-      progress.textContent = skipped
-        ? "Review complete · " + skipped + " skipped"
-        : "Review complete";
+      progress.complete(found, skipped);
     } catch {
       if (job === engine) {
-        progress.textContent = "Engine unavailable";
+        progress.message("Engine unavailable");
         sequence = [];
       }
     } finally {
@@ -116,10 +115,7 @@ export function createReview($) {
     stop();
     sequence = nodes;
     if (!nodes.length)
-      progress.textContent =
-        scope.value === "variation" ? "Select a variation" : "";
-    else if (nodes.every((n) => results.has(n)))
-      progress.textContent = "Review complete";
+      progress.message(scope.value === "variation" ? "Select a variation" : "");
     else run(nodes);
   }
   for (const control of [enabled, threshold, scope, depth])

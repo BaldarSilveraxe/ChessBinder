@@ -21,6 +21,7 @@ import { copyText, downloadFile } from "./export.mjs";
 import { setupDepth, thresholds } from "./engine.mjs";
 import { drawBoard } from "./viewer-board.mjs";
 import { positionNag } from "./position-nag.mjs";
+import { reviewProgress } from "./review-progress.mjs";
 import { startReview } from "./viewer-engine.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,7 @@ if (self !== top) {
     };
 }
 const book = $("book");
+const progress = reviewProgress($("reviewProgress"));
 let games, game, current, black, opts, review;
 const trail = [];
 const nodes = new Map();
@@ -359,7 +361,7 @@ function display(value) {
 function render() {
   review?.stop();
   review = null;
-  $("reviewProgress").textContent = "";
+  progress.message();
   notation();
   $("status").textContent = "";
   $("bar").hidden = true;
@@ -376,10 +378,9 @@ function render() {
       (n) => ($("m" + n.id).nextElementSibling.hidden = false),
       () => {
         $("bar").hidden = true;
-        $("reviewProgress").textContent = "";
         $("status").textContent = "Engine unavailable";
       },
-      (message) => ($("reviewProgress").textContent = message),
+      progress,
     );
   }
   navigate(current, false);

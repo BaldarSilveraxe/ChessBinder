@@ -8739,6 +8739,8 @@
         const board = new Chess(fen);
         if (board.isCheckmate()) return { mate: 0 };
         if (board.isDraw()) return { cp: 0 };
+        worker.postMessage("ucinewgame");
+        await request("isready", "readyok");
         worker.postMessage("position fen " + fen);
         return request("go depth " + depth, "bestmove");
       },
@@ -8891,8 +8893,40 @@
     return white + (cp < 0 ? 1 : 0);
   }
 
+  // src/review-progress.mjs
+  function reviewProgress(host) {
+    let timer;
+    const label = document.createElement("span");
+    const count = document.createElement("span");
+    const bar = document.createElement("progress");
+    bar.setAttribute("aria-label", "Stockfish review progress");
+    function message(text = "") {
+      clearTimeout(timer);
+      host.hidden = !text;
+      host.textContent = text;
+    }
+    function update(done, total) {
+      if (bar.parentNode !== host) {
+        message();
+        host.hidden = false;
+        label.textContent = "Reviewing with Stockfish for \u25C7 Critical Moments";
+        host.replaceChildren(label, count, bar);
+      }
+      count.textContent = done + " of " + total;
+      bar.max = total;
+      bar.value = done;
+    }
+    function complete(found, skipped = 0) {
+      message(
+        "Stockfish review complete \xB7 " + found + " critical moment" + (found === 1 ? "" : "s") + (skipped ? " \xB7 " + skipped + " skipped" : "")
+      );
+      if (!skipped) timer = setTimeout(() => message(), 4500);
+    }
+    return { message, update, complete };
+  }
+
   // src/evaluator.mjs
-  function evaluator(cache2 = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
+  function evaluator(cache = /* @__PURE__ */ new WeakMap(), factory = stockfish) {
     const skipped = /* @__PURE__ */ new WeakSet();
     let worker, stopped = false;
     function check() {
@@ -8901,7 +8935,7 @@
     async function score(node3, depth = 12) {
       check();
       if (skipped.has(node3)) return null;
-      const saved = cache2.get(node3) || {};
+      const saved = cache.get(node3) || {};
       if (saved[depth]) return saved[depth];
       if (!worker) {
         worker = factory();
@@ -8912,7 +8946,7 @@
         const value = await worker.score(node3.fen, depth);
         check();
         saved[depth] = value;
-        cache2.set(node3, saved);
+        cache.set(node3, saved);
         return value;
       } catch (error) {
         if (stopped || !(error instanceof ScoreTimeout)) throw error;
@@ -8946,29 +8980,38 @@
   }
 
   // src/viewer-engine.mjs
-  var cache = /* @__PURE__ */ new WeakMap();
-  function startReview(root, current2, options, display2, mark, fail, progress = () => {
-  }) {
-    const engine = evaluator(cache);
-    let closed = false, running = false;
-    const queue = options.diamonds ? reviewNodes(root, root, "all") : [];
-    let index = 0, skipped = 0;
-    async function run() {
-      if (running || closed) return;
-      running = true;
+  var meterCache = /* @__PURE__ */ new WeakMap();
+  var reviewCache = /* @__PURE__ */ new WeakMap();
+  function startReview(root, current2, options, display2, mark, fail, progress2) {
+    const meter = evaluator(meterCache);
+    const engine = evaluator(reviewCache);
+    let closed = false, busy = false, started = false;
+    const standard = (node3) => node3 === root && node3.fen === START;
+    async function live() {
+      if (closed || !options.meter) return;
+      if (standard(current2())) return display2({ cp: 0 });
+      if (busy) return;
+      busy = true;
       try {
-        while (!closed) {
-          if (options.meter) {
-            const node4 = current2();
-            const value = await engine.score(node4);
-            if (closed) return;
-            if (current2() !== node4) continue;
-            display2(value);
-          }
-          if (index >= queue.length) break;
-          progress("Reviewing game \xB7 " + index + " of " + queue.length);
-          const node3 = queue[index++];
-          const threshold = Number(options.threshold);
+        while (!closed && !standard(current2())) {
+          const node3 = current2();
+          const value = await meter.score(node3);
+          if (closed) return;
+          if (node3 === current2()) return display2(value);
+        }
+      } catch {
+        if (!closed) fail();
+      } finally {
+        busy = false;
+      }
+    }
+    async function review2() {
+      const queue = reviewNodes(root, root, "all");
+      const threshold = Number(options.threshold);
+      let found = 0, skipped = 0, done = 0;
+      try {
+        for (const node3 of queue) {
+          progress2.update(done, queue.length);
           const result = await engine.evaluate(
             node3,
             options.reviewDepth,
@@ -8976,24 +9019,32 @@
           );
           if (closed) return;
           if (result === void 0) skipped++;
-          if (meets(result, threshold)) mark(node3);
-          if (index === queue.length)
-            progress(
-              skipped ? "Review complete \xB7 " + skipped + " skipped" : "Review complete"
-            );
+          if (meets(result, threshold)) {
+            mark(node3);
+            found++;
+          }
+          done++;
         }
+        if (done) progress2.complete(found, skipped);
       } catch {
-        if (!closed) {
-          stop();
-          fail();
-        }
+        if (!closed) progress2.message("Review unavailable");
       } finally {
-        running = false;
+        engine.stop();
+      }
+    }
+    function run() {
+      if (closed) return;
+      live();
+      if (!started && options.diamonds) {
+        started = true;
+        review2();
       }
     }
     function stop() {
       closed = true;
       engine.stop();
+      meter.stop();
+      progress2.message();
     }
     return { run, stop };
   }
@@ -9013,6 +9064,7 @@
       };
   }
   var book = $("book");
+  var progress = reviewProgress($("reviewProgress"));
   var games;
   var game;
   var current;
@@ -9286,7 +9338,7 @@
   function render() {
     review?.stop();
     review = null;
-    $("reviewProgress").textContent = "";
+    progress.message();
     notation();
     $("status").textContent = "";
     $("bar").hidden = true;
@@ -9303,10 +9355,9 @@
         (n) => $("m" + n.id).nextElementSibling.hidden = false,
         () => {
           $("bar").hidden = true;
-          $("reviewProgress").textContent = "";
           $("status").textContent = "Engine unavailable";
         },
-        (message) => $("reviewProgress").textContent = message
+        progress
       );
     }
     navigate(current, false);
