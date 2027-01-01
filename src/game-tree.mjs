@@ -73,6 +73,20 @@ function mainline(n) {
   }
   return true;
 }
+export function markedResult(root) {
+  for (let n = root.children[0]; n; n = n.children[0])
+    if (n.resultEnd) return n;
+  return null;
+}
+export function isContinuation(node) {
+  for (let n = node.parent; n; n = n.parent) if (n.resultEnd) return true;
+  return false;
+}
+export function outcome(result) {
+  return { "1-0": "1–0", "0-1": "0–1", "1/2-1/2": "½–½" }[result] || "*";
+}
+export const continuationTitle = "Had the game continued…";
+
 function lastFrom(n) {
   while (n.children.length) n = n.children[0];
   return n;

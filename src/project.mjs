@@ -1,13 +1,53 @@
-import { annotatedPGN, rawPGN } from "./pgn-serializer.mjs";
-import { markerList, key, findKey } from "./game-tree.mjs";
+import { annotatedPGN, rawPGN, branchText } from "./pgn-serializer.mjs";
+import {
+  markerList,
+  key,
+  findKey,
+  markedResult,
+  lastFrom,
+} from "./game-tree.mjs";
 import { fence } from "./chessmarkdown.mjs";
 import { parsePGN, parsePGNCollection } from "./pgn-parser.mjs";
 import { attachMarkers } from "./markers.mjs";
+// Keep the PGN block playable in other software. The separate analysis
+// starts from its last FEN and is rejoined before resolving diagram paths.
+export function resultData(root) {
+  const end = markedResult(root);
+  if (!end) return { resultMarked: false };
+  const first = end.children[0];
+  return first
+    ? {
+        resultMarked: true,
+        continuation: { fen: end.fen, moves: branchText(first) },
+      }
+    : { resultMarked: true };
+}
+function restoreResult(root, meta) {
+  const end = lastFrom(root);
+  if (meta.resultMarked === false) delete end.resultEnd;
+  if (meta.resultMarked === true && end !== root) end.resultEnd = true;
+  const extra = meta.continuation;
+  if (extra === undefined) return;
+  if (
+    !end.resultEnd ||
+    end.fen !== extra?.fen ||
+    typeof extra.moves !== "string"
+  )
+    throw Error("Continuation does not match the final played position.");
+  const tail = parsePGN(
+    '[SetUp "1"]\n[FEN "' + end.fen + '"]\n\n' + extra.moves + " *",
+  );
+  if (!tail.root.children.length || tail.root.after)
+    throw Error("Invalid continuation moves.");
+  end.children = tail.root.children;
+  for (const child of end.children) child.parent = end;
+}
 function projectData({ root, tags, selected, orientation, options, filename }) {
   return {
     format: "ChessBinderPGN",
     version: 1,
     pgn: annotatedPGN(root, tags),
+    ...resultData(root),
     markers: markerList(root),
     selected: key(selected),
     orientation,
@@ -32,6 +72,7 @@ function collectionProjectData({ games, activeGame, options, filename }) {
     version: 2,
     pgn: collectionPGN(games),
     games: games.map((g) => ({
+      ...resultData(g.root),
       markers: markerList(g.root),
       selected: key(g.selected),
       orientation: g.orientation,
@@ -98,6 +139,7 @@ function validateProject(data) {
   )
     throw Error("Invalid ChessBinder project format.");
   let p = parsePGN(data.pgn);
+  restoreResult(p.root, data);
   let lost = attachMarkers(data.markers, p.root);
   if (lost) throw Error(lost + " project diagram marker(s) cannot be matched.");
   return p;
@@ -133,6 +175,7 @@ function validateCollection(data) {
       const meta = data.games[i];
       if (!meta || !Array.isArray(meta.markers))
         throw Error("Invalid game metadata.");
+      restoreResult(p.root, meta);
       const lost = attachMarkers(meta.markers, p.root);
       if (lost) throw Error(lost + " diagram marker(s) cannot be matched.");
       return gameState(p, meta);

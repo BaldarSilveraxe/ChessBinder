@@ -1,5 +1,6 @@
 import {
   projectData,
+  resultData,
   collectionProjectData,
   validateCollection,
 } from "./project.mjs";
@@ -41,6 +42,7 @@ export class SnapshotCache {
         value = {
           pgn: annotatedPGN(game.root, game.tags).trimEnd(),
           meta: {
+            ...resultData(game.root),
             markers: markerList(game.root),
             selected: key(game.selected),
             orientation: game.orientation,

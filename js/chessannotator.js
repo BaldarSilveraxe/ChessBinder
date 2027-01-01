@@ -3621,6 +3621,19 @@
     }
     return true;
   }
+  function markedResult(root2) {
+    for (let n = root2.children[0]; n; n = n.children[0])
+      if (n.resultEnd) return n;
+    return null;
+  }
+  function isContinuation(node3) {
+    for (let n = node3.parent; n; n = n.parent) if (n.resultEnd) return true;
+    return false;
+  }
+  function outcome(result) {
+    return { "1-0": "1\u20130", "0-1": "0\u20131", "1/2-1/2": "\xBD\u2013\xBD" }[result] || "*";
+  }
+  var continuationTitle = "Had the game continued\u2026";
   function lastFrom(n) {
     while (n.children.length) n = n.children[0];
     return n;
@@ -8849,13 +8862,15 @@
     const label = esc("Edit comment " + timing + " " + moveName(node3));
     return `<span class="comment" role="button" tabindex="0" data-comment-node="${node3.id}" data-timing="${timing}" title="${label}" aria-label="${label}: ${text}">${text}</span>`;
   }
-  function treeLine(n, selected2, siblings = true, note) {
+  function treeLine(n, selected2, siblings = true, note, result) {
     let b = "", pair = false;
     while (n) {
       const before = visibleComment(n.before), after = visibleComment(n.after);
       if (!pair || before) b += '<span class="num">' + movePrefix(n) + "</span> ";
       if (before) b += commentLink(n, "before") + " ";
       b += '<button class="move' + (n === selected2 ? " selected" : "") + '" data-node="' + n.id + '">' + esc(n.move.san) + n.nags.map(textNag).join("") + "</button>";
+      if (n.resultEnd)
+        b += ' <strong class="game-end">' + outcome(result) + "</strong>";
       if (n.marker) b += markerButton(n);
       const label = note?.(n);
       if (label) b += ' <span class="comment opening">' + esc(label) + "</span>";
@@ -8864,6 +8879,9 @@
       if (siblings)
         for (const v of n.parent.children.slice(1))
           b += '<div class="variant">' + treeLine(v, selected2, false, note) + "</div>";
+      if (n.resultEnd && n.children.length) {
+        return b + '<div class="variant continuation"><strong>' + continuationTitle + "</strong><br>" + treeLine(n.children[0], selected2, true, note, result) + "</div>";
+      }
       pair = n.parent.fen.split(" ")[1] === "w" && !label && !after && !n.marker && (!siblings || n.parent.children.length === 1);
       n = n.children[0];
       siblings = true;
@@ -9110,6 +9128,7 @@
       if (withSiblings)
         for (const sibling of n.parent.children.slice(1))
           parts.push("(" + branchText(sibling, false, null, note) + ")");
+      if (n.resultEnd) break;
       prev = n;
       n = n.children[0];
       withSiblings = true;
@@ -9132,6 +9151,7 @@
       let turn = n.parent.fen.split(" ")[1];
       if (turn === "w" || !prev) line.push(movePrefix(n));
       line.push(n.move.san);
+      if (n.resultEnd) break;
       prev = n;
       n = n.children[0];
     }
@@ -9204,6 +9224,7 @@
   }
   function publishMoves(root2, tags2, options2, mark, onVariationDiagram) {
     let lines = [];
+    let markedEnd = false;
     const addComment = (text) => {
       const clean = visibleComment(text);
       if (clean) lines.push(comment(clean));
@@ -9225,6 +9246,10 @@
         if (!white && pair && !visibleComment(node3.before))
           lines[lines.length - 1] += " " + move;
         else lines.push(movePrefix(node3) + " " + move);
+        if (node3.resultEnd) {
+          markedEnd = true;
+          lines[lines.length - 1] += " " + outcome(tags2.Result);
+        }
         const opening = options2.exportOpenings && openingNote(node3);
         if (opening) addComment(opening.replace(/^([A-E]\d{2}) — /, "[$1] \u2014 "));
         addComment(node3.after);
@@ -9241,6 +9266,15 @@
           else lines[end] += ")";
         }
         const marked = main && diagram2(node3);
+        if (node3.resultEnd && node3.children.length) {
+          addComment(continuationTitle);
+          const start = lines.length;
+          line(node3.children[0], true, false);
+          lines[start] = "(" + lines[start];
+          if (lines.at(-1).endsWith("\n")) lines.push(")");
+          else lines[lines.length - 1] += ")";
+          return;
+        }
         pair = white && !marked && !reference && !opening && !visibleComment(node3.after) && !alternatives.length;
         node3 = node3.children[0];
         siblings = true;
@@ -9249,6 +9283,7 @@
     addComment(root2.after);
     diagram2(root2);
     line(root2.children[0], true, true);
+    if (markedEnd) return lines.join("\n");
     const result = tags2.Result || "*";
     if (lines.length && /^\d+\./.test(lines.at(-1)))
       lines[lines.length - 1] += " " + result;
@@ -9489,6 +9524,8 @@
       newTags.SetUp = "1";
       newTags.FEN = thisRoot.fen;
     }
+    if (newTags.Result !== "*" && thisRoot.children.length)
+      lastFrom(thisRoot).resultEnd = true;
     return { root: thisRoot, tags: newTags };
   }
   function splitPGNCollection(input, maxLength = 5e6) {
@@ -9602,11 +9639,37 @@
   }
 
   // src/project.mjs
+  function resultData(root2) {
+    const end = markedResult(root2);
+    if (!end) return { resultMarked: false };
+    const first = end.children[0];
+    return first ? {
+      resultMarked: true,
+      continuation: { fen: end.fen, moves: branchText(first) }
+    } : { resultMarked: true };
+  }
+  function restoreResult(root2, meta) {
+    const end = lastFrom(root2);
+    if (meta.resultMarked === false) delete end.resultEnd;
+    if (meta.resultMarked === true && end !== root2) end.resultEnd = true;
+    const extra = meta.continuation;
+    if (extra === void 0) return;
+    if (!end.resultEnd || end.fen !== extra?.fen || typeof extra.moves !== "string")
+      throw Error("Continuation does not match the final played position.");
+    const tail = parsePGN(
+      '[SetUp "1"]\n[FEN "' + end.fen + '"]\n\n' + extra.moves + " *"
+    );
+    if (!tail.root.children.length || tail.root.after)
+      throw Error("Invalid continuation moves.");
+    end.children = tail.root.children;
+    for (const child of end.children) child.parent = end;
+  }
   function projectData({ root: root2, tags: tags2, selected: selected2, orientation: orientation2, options: options2, filename: filename2 }) {
     return {
       format: "ChessBinderPGN",
       version: 1,
       pgn: annotatedPGN(root2, tags2),
+      ...resultData(root2),
       markers: markerList(root2),
       selected: key(selected2),
       orientation: orientation2,
@@ -9626,6 +9689,7 @@
       version: 2,
       pgn: collectionPGN(games2),
       games: games2.map((g) => ({
+        ...resultData(g.root),
         markers: markerList(g.root),
         selected: key(g.selected),
         orientation: g.orientation
@@ -9672,6 +9736,7 @@
     if (!data || data.format !== "ChessBinderPGN" || data.version !== 1 || typeof data.pgn !== "string" || !Array.isArray(data.markers))
       throw Error("Invalid ChessBinder project format.");
     let p = parsePGN(data.pgn);
+    restoreResult(p.root, data);
     let lost = attachMarkers(data.markers, p.root);
     if (lost) throw Error(lost + " project diagram marker(s) cannot be matched.");
     return p;
@@ -9696,6 +9761,7 @@
         const meta = data.games[i];
         if (!meta || !Array.isArray(meta.markers))
           throw Error("Invalid game metadata.");
+        restoreResult(p.root, meta);
         const lost = attachMarkers(meta.markers, p.root);
         if (lost) throw Error(lost + " diagram marker(s) cannot be matched.");
         return gameState(p, meta);
@@ -9737,6 +9803,7 @@
           value = {
             pgn: annotatedPGN(game.root, game.tags).trimEnd(),
             meta: {
+              ...resultData(game.root),
               markers: markerList(game.root),
               selected: key(game.selected),
               orientation: game.orientation
@@ -10396,7 +10463,7 @@
     let t = $("tree"), old = t.scrollTop;
     const treeFocused = t.contains(document.activeElement);
     const markerFocus = document.activeElement?.dataset.markerNode;
-    t.innerHTML = '<button class="move' + (root === selected ? " selected" : "") + '" data-node="' + root.id + '">Start</button>' + (root.marker ? markerButton(root) : "") + (root.after ? " " + commentLink(root, "after") : "") + "<div>" + (root.children.length ? treeLine(root.children[0], selected, true, note) : '<span class="comment">Play a move to begin.</span>') + "</div>";
+    t.innerHTML = '<button class="move' + (root === selected ? " selected" : "") + '" data-node="' + root.id + '">Start</button>' + (root.marker ? markerButton(root) : "") + (root.after ? " " + commentLink(root, "after") : "") + "<div>" + (root.children.length ? treeLine(root.children[0], selected, true, note, tags.Result) : '<span class="comment">Play a move to begin.</span>') + "</div>";
     if (options.figurine) applyFigurineNotation(t);
     review.refresh(root, selected);
     t.scrollTop = old;
@@ -10435,7 +10502,12 @@
   function renderSelection() {
     renderBoard();
     renderTree();
-    $("selected-label").textContent = moveName(selected);
+    $("selected-label").textContent = moveName(selected) + (isContinuation(selected) ? " \xB7 Continuation" : "");
+    const resultButton = $("result-toggle");
+    resultButton.disabled = !selected.parent || !mainline(selected);
+    resultButton.classList.toggle("active", !!selected.resultEnd);
+    resultButton.setAttribute("aria-pressed", String(!!selected.resultEnd));
+    resultButton.title = resultButton.disabled ? "Select a mainline move" : (selected.resultEnd ? "Remove result marker" : "Mark last played move") + " (" + outcome(tags.Result) + ")";
     $("before").value = visibleComment(selected.before);
     $("before").disabled = !selected.parent;
     $("after").value = visibleComment(selected.after);
@@ -10590,6 +10662,11 @@
         (n) => '<button data-nag="' + n + '" title="' + esc(NAG_META[n].label) + '">' + nagSymbol(n) + "</button>"
       ).join("");
     fill($("annotations"));
+    const toggle = document.createElement("button");
+    toggle.id = "result-toggle";
+    toggle.dataset.action = "toggle-result";
+    toggle.textContent = "Result";
+    $("annotations").querySelector(".annotation-group").before(toggle);
   }
   function openDiagram() {
     diagramNode = selected;
@@ -10780,9 +10857,26 @@
         return stepHistory(undo, redo);
       case "redo":
         return stepHistory(redo, undo);
+      case "toggle-result": {
+        $("annotations").hidePopover();
+        if (!selected.parent || !mainline(selected)) return;
+        const old = markedResult(root);
+        beginChange();
+        if (old) delete old.resultEnd;
+        if (old !== selected) selected.resultEnd = true;
+        changed(selected.resultEnd ? "Result marked. Subsequent moves are analysis only." : "Result marker removed. All moves are included in PGN.");
+        document.querySelector('[data-action="add-nag"]').focus({ preventScroll: true });
+        break;
+      }
       case "promote": {
         if (!selected.parent) return;
-        beginChange();
+        const end = markedResult(root);
+        if (end && !isContinuation(selected) && !mainline(selected)) {
+          if (end.children.length) throw Error("Move or remove the Result marker before replacing the played line.");
+          beginChange();
+          delete end.resultEnd;
+          lastFrom(selected).resultEnd = true;
+        } else beginChange();
         let n = selected;
         while (n.parent) {
           let arr = n.parent.children;

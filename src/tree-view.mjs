@@ -1,5 +1,10 @@
 import { visibleComment } from "./shared/pgn-comments.mjs";
-import { movePrefix, moveName } from "./game-tree.mjs";
+import {
+  movePrefix,
+  moveName,
+  outcome,
+  continuationTitle,
+} from "./game-tree.mjs";
 import { NAG_META, nagSymbol, esc } from "./shared/renderer.mjs";
 function textNag(s) {
   return NAG_META[s] ? nagSymbol(s) : esc("$" + s);
@@ -22,7 +27,7 @@ export function commentLink(node, timing) {
   const label = esc("Edit comment " + timing + " " + moveName(node));
   return `<span class="comment" role="button" tabindex="0" data-comment-node="${node.id}" data-timing="${timing}" title="${label}" aria-label="${label}: ${text}">${text}</span>`;
 }
-export function treeLine(n, selected, siblings = true, note) {
+export function treeLine(n, selected, siblings = true, note, result) {
   let b = "",
     pair = false;
   while (n) {
@@ -39,6 +44,8 @@ export function treeLine(n, selected, siblings = true, note) {
       esc(n.move.san) +
       n.nags.map(textNag).join("") +
       "</button>";
+    if (n.resultEnd)
+      b += ' <strong class="game-end">' + outcome(result) + "</strong>";
     if (n.marker) b += markerButton(n);
     const label = note?.(n);
     if (label) b += ' <span class="comment opening">' + esc(label) + "</span>";
@@ -50,6 +57,16 @@ export function treeLine(n, selected, siblings = true, note) {
           '<div class="variant">' +
           treeLine(v, selected, false, note) +
           "</div>";
+    if (n.resultEnd && n.children.length) {
+      return (
+        b +
+        '<div class="variant continuation"><strong>' +
+        continuationTitle +
+        "</strong><br>" +
+        treeLine(n.children[0], selected, true, note, result) +
+        "</div>"
+      );
+    }
     pair =
       n.parent.fen.split(" ")[1] === "w" &&
       !label &&
