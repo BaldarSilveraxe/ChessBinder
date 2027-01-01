@@ -82,7 +82,12 @@ export async function testFiles(browser, origin) {
       .setInputFiles({ ...study, name: "Reopened.cbpgn" });
     await a.locator("#docname").filter({ hasText: "Reopened" }).waitFor();
     const viewer = await tool("Viewer");
+    await page.setViewportSize({ width: 375, height: 740 });
+    assert.equal(await viewer.locator("header > button#paste").count(), 0);
+    await viewer.locator("#fileMenu #paste").waitFor({ state: "attached" });
+    assert.equal(await viewer.locator("#fileMenu").evaluate((el) => getComputedStyle(el).borderLeftWidth), "0px");
     await checkMenu(viewer, ["Open", "Import", "Other"], studyCommand);
+    await page.setViewportSize({ width: 1366, height: 768 });
     await viewer.locator("#file").setInputFiles(study);
     await viewer.locator("#book .ref").nth(2).waitFor({ state: "attached" });
     const m = await tool("Markdown");
