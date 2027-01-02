@@ -113,7 +113,7 @@ Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw an
 
 ## Hint
 
-In ChessAnnotator, enable **Options → Engine → Show critical move indicators**. Select the move beside a ◇ to enable **Hint ↩**. The diamond itself stays passive. The evaluation bar can stay off.
+In ChessAnnotator, enable **Options → Engine → Show critical move indicators**. Select the move beside a ◇ to enable **Hint ↩** next to the selected move above the comment editor. The diamond itself stays passive. The evaluation bar can stay off.
 
 Click **Hint ↩** to step back one move within the same line and see one or two piece types. The caption names the move to reconsider. That exact move is excluded, but the same piece may have a good alternative. Click the clue to hide it or cancel the search. This leaves you at the earlier position. Navigating also clears the clue.
 
