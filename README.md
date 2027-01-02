@@ -30,14 +30,14 @@ Start with a two-page London System lesson. Edit the source beside a print previ
 
 ## File menus
 
-Choose **Open** to resume work, **Import** to bring in another format, **Save** to download an editable copy and **Export** to publish or share. Section headings group the commands within File.
+Choose **Open** to resume work, **Import** to bring in another format, **Save** to keep editable work and **Export** to publish or share. Section headings group the commands within File.
 
 | File section | ChessAnnotator | ChessViewer | ChessMarkdown |
 | --- | --- | --- | --- |
 | New | New Study | — | New Document |
-| Open | Open Study (.cbpgn) | Open Study (.cbpgn) | Open Document (.cbmd) |
+| Open | Open Study (.cbpgn), Open Recent | Open Study (.cbpgn), Open Recent | Open Document (.cbmd), Open Recent |
 | Import | Import PGN (.pgn), Paste PGN, Append PGN (.pgn) | Import PGN (.pgn), Paste PGN | Import PGN (.pgn), Import Study (.cbpgn) |
-| Save | Save Study (.cbpgn) | — | Save Document (.cbmd) |
+| Save | Save Study (.cbpgn), Save As, Download Copy | — | Save Document (.cbmd), Save As, Download Copy |
 | Export | ChessBinder Markdown (.cbmd), Annotated PGN (.pgn), Raw PGN (.pgn), Print / PDF (.pdf) | — | Print / PDF (.pdf) |
 | Other | Load Example, Recovery Backups, Download Latest Backup | Load Example, Clear Session | Load Example |
 
@@ -54,7 +54,16 @@ ChessViewer is read-only. **Load Example** switches to the sample game. **Clear 
 | **Portable Game Notation (.pgn)** | Import in ChessAnnotator or ChessViewer. Export raw or annotated PGN. | Played moves and headers. Annotated PGN also includes comments, NAGs and variations. Neither PGN export includes post-game continuations. |
 | **PDF** | Export from either editor using the browser print dialog. | Finished pages for reading or printing |
 
-Use **Ctrl/⌘+S** for a study in ChessAnnotator or a document in ChessMarkdown. Saving downloads a copy. Keep the study when you plan to edit moves again.
+### Local files and folders
+
+On supported desktop browsers such as Chrome and Edge, use the hosted site for native file dialogs. Other browsers and some offline contexts use ordinary file inputs and downloads. Commands that require unavailable picker APIs are hidden.
+
+1. **Options → Working Folder** sets a preferred starting folder for pickers across all three tools. Select a dedicated chess folder. The browser can override the starting location. Change or forget the folder here at any time.
+2. **File → Open Study** or **Open Document** opens an editable .cbpgn or .cbmd file. **Save** (Ctrl/⌘+S) updates that file after you grant permission. A new study, an imported PGN, a legacy file or a restored browser draft needs a destination on first save. Opening a study in Viewer never gives it an editor save target.
+3. **Save As** (Ctrl/⌘+Shift+S) lets you choose a name and location, then directs subsequent saves there. Keep the indicated extension. Canceling keeps the previous target. **Download Copy** and Annotator exports leave it unchanged. Imports into an existing lesson and appended games become part of that file on your next save.
+4. **File → Open Recent** lists compatible entries from the last ten files opened, imported or saved across the three tools. Actions labeled Import follow the normal import rules. **Clear Recent Files** clears the shared list. Forgetting the working folder and clearing recent files are independent and leave files on disk.
+
+The browser stores folder and file references in IndexedDB on this device. It may ask for permission again. Site data, including local recovery drafts, can be lost if you clear browser storage. No cloud account is required. Only explicit saves write your editable files. If a file changed externally, choose **Save As** with a new name to preserve both versions. If access is denied, use **Download Copy**. Browser autosave remains separate.
 
 In ChessMarkdown, **File → Import Study** or **File → Import PGN** appends every game as publishing text, with page breaks between games. It replaces an untouched example or an empty document. ChessAnnotator’s **File → ChessBinder Markdown** converts only the current game. Neither conversion changes the study.
 
@@ -192,6 +201,7 @@ The suite version comes from `package.json`, independent of each editor’s vers
 | src/chessmarkdown.mjs and src/shared/renderer.mjs | Publishing output and preview |
 | src/history.mjs | History and autosave serialization cache |
 | src/storage.mjs and src/recovery.mjs | Autosave conflict protection and backup management |
+| src/local-files.mjs | Native pickers, safe writes, working folder and recent files |
 | src/export.mjs and src/constants.mjs | Printing, downloads and defaults |
 | src/engine.mjs, src/evaluator.mjs, src/viewer-engine.mjs and src/review.mjs | Local UCI worker, score comparison, scope and review controls |
 | src/viewer-session.mjs | Viewer-only collection and reading position storage |

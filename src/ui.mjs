@@ -1,3 +1,4 @@
+import { localFiles } from "./local-files.mjs";
 import { fileError, notifyFile } from "./file-feedback.mjs";
 import "./file-menu.mjs";
 import { loadGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
@@ -303,6 +304,7 @@ function activateGame(index) {
   diagramNode = null;
 }
 function restore(data, restored = validateCollection(data)) { // validate EVERY game before changing state
+  files.forget();
   games = restored.games;
   activateGame(restored.activeGame);
   if (games.length === 1) pgnScope = "current";
@@ -345,6 +347,7 @@ function changed(message) {
   status(message);
 }
 function replaceGames(parsed, name) {
+  files.forget();
   games = parsed.map((p) => gameState(p));
   pgnScope = "current";
   filename = name || "game";
@@ -854,6 +857,8 @@ function download(body, ext, type = "text/plain", scope = "current") {
     (scope === "project"
       ? safeFilename(filename)
       : exportBase(scope === "all")) + ext;
+  if (files.canSave && scope !== "project")
+    return files.save(name, body, true, null, ext === ".cbmd" ? "document" : "pgn");
   downloadFile(body, name, type);
   notifyFile("Download started: " + name);
 }
@@ -948,7 +953,7 @@ function action(a) {
       switchGame(activeGame + 1);
       break;
     case "append-pgn":
-      $("append-file").click();
+      files.pick($("append-file"), "pgn", true);
       break;
     case "demo":
       if (!confirmReplace()) return;
@@ -967,7 +972,7 @@ function action(a) {
     case "open":
     case "import-pgn":
       $("file").accept = a === "open" ? studyFiles : pgnFiles;
-      $("file").click();
+      files.pick($("file"), a === "open" ? "study" : "pgn");
       break;
     case "paste-pgn":
       $("paste-text").value = "";
@@ -1162,7 +1167,17 @@ function action(a) {
     case "save-md":
       download(markdown(), ".cbmd", "text/markdown");
       break;
+    case "save-as":
     case "save-project":
+      if (files.canSave) {
+        return files.save(safeFilename(filename) + ".cbpgn", projectMarkdown(), a === "save-as", name => {
+          filename = safeFilename(name);
+          $("docname").textContent = filename;
+          queueAutosave();
+        });
+      }
+      // Older browsers still save by downloading a copy.
+    case "download-copy":
       download(projectMarkdown(), ".cbpgn", "text/plain", "project");
       break;
     case "save-pdf":
@@ -1350,17 +1365,27 @@ $("spellcheck-comments").addEventListener("change", () => {
   syncCommentSpellcheck();
   queueAutosave();
 });
+const files = localFiles("study", openLocalStudy);
+$("saveAs").onclick = () => guarded(() => action("save-as"));
+$("downloadCopy").onclick = () => guarded(() => action("download-copy"));
 $("file").accept = studyFiles;
-$("file").addEventListener("change", async () => {
-  let f = $("file").files[0];
-  $("file").value = "";
-  if (!f) return;
-  try {
-    const kind = $("file").accept === studyFiles ? "study" : "pgn";
-    const { text, legacy } = await readFile(f);
-    const opened = loadGames(text, f.name, kind);
-    flushPending();
-    if (!confirmReplace()) return;
+for (const input of [$("file"), $("append-file")]) {
+  input.onchange = () => {
+    const f = input.files[0];
+    input.value = "";
+    if (f) openLocalStudy(f, input.accept === studyFiles ? "study" : "pgn", input.id === "append-file").catch(fileError);
+  };
+}
+async function openLocalStudy(f, kind, append) {
+  const { text, legacy } = await readFile(f);
+  const opened = loadGames(text, f.name, kind);
+  flushPending();
+  if (append) {
+    checkAppend(opened.games.length);
+    beginChange(null);
+    appendGames(opened.games);
+  } else {
+    if (!confirmReplace()) return false;
     const saved = historyEntry(null);
     if (opened.data) {
       restore(opened.data, opened);
@@ -1368,31 +1393,12 @@ $("file").addEventListener("change", async () => {
     } else replaceGames(opened.games, safeFilename(f.name));
     pushHistory(undo, saved);
     redo = [];
-    const message = (opened.data ? "Opened " : "Imported ") + f.name + ".";
-    changed(message);
-    notifyFile(message, legacy);
-  } catch (e) {
-    fileError(e);
   }
-});
-$("append-file").addEventListener("change", async () => {
-  const f = $("append-file").files[0];
-  $("append-file").value = "";
-  if (!f) return;
-  try {
-    const { text, legacy } = await readFile(f);
-    const { games: parsed } = loadGames(text, f.name, "pgn");
-    checkAppend(parsed.length);
-    flushPending();
-    beginChange(null);
-    appendGames(parsed);
-    const message = "Appended " + f.name + " to your study.";
-    changed(message);
-    notifyFile(message, legacy);
-  } catch (e) {
-    fileError(e);
-  }
-});
+  const message = (append ? "Appended " : opened.data ? "Opened " : "Imported ") + f.name + ".";
+  changed(message);
+  notifyFile(message, legacy);
+  return true;
+}
 $("game-select").addEventListener("change", () =>
   guarded(() => switchGame(Number($("game-select").value))),
 );
@@ -1430,7 +1436,7 @@ document.addEventListener("keydown", (e) => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
-    guarded(() => action("save-project"));
+    if (!e.repeat) guarded(() => action(e.shiftKey ? "save-as" : "save-project"));
     return;
   }
   if (

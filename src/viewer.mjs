@@ -1,3 +1,4 @@
+import { localFiles } from "./local-files.mjs";
 import { fileError, notifyFile } from "./file-feedback.mjs";
 import "./file-menu.mjs";
 import { loadGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
@@ -218,22 +219,21 @@ $("loadExample").onclick = async () => {
 $("open").onclick = $("importPgn").onclick = (event) => {
   $("file").accept = event.currentTarget.id === "open" ? studyFiles : pgnFiles;
   menu.open = false;
-  $("file").click();
+  files.pick($("file"), event.currentTarget.id === "open" ? "study" : "pgn");
 };
+const files = localFiles("viewer", openLocalGame);
 $("file").accept = studyFiles;
 $("file").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
-  if (!f) return;
-  try {
-    const kind = e.target.accept === studyFiles ? "study" : "pgn";
-    const { text, legacy } = await readFile(f);
-    await read(text, false, null, f.name, kind);
-    notifyFile((kind === "study" ? "Opened " : "Imported ") + f.name + ".", legacy);
-  } catch (err) {
-    fileError(err);
-  }
+  if (f) openLocalGame(f, e.target.accept === studyFiles ? "study" : "pgn").catch(fileError);
 };
+async function openLocalGame(f, kind) {
+  const { text, legacy } = await readFile(f);
+  await read(text, false, null, f.name, kind);
+  notifyFile((kind === "study" ? "Opened " : "Imported ") + f.name + ".", legacy);
+  return true;
+}
 $("paste").onclick = () => {
   menu.open = false;
   $("error").textContent = "";

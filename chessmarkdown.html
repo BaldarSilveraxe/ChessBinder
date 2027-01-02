@@ -23,11 +23,14 @@
             <button type="button" id="newDocument">New Document</button>
             <span class="file-group">Open</span>
             <button type="button" id="openFile" data-ext=".cbmd">Open Document</button>
+            <button id="recentFiles" type="button" hidden>Open Recent…</button>
             <span class="file-group">Import</span>
             <button type="button" id="importPgn" data-ext=".pgn">Import PGN</button>
             <button type="button" id="importFile" data-ext=".cbpgn">Import Study</button>
             <span class="file-group">Save</span>
             <button type="button" id="save" data-ext=".cbmd">Save Document</button>
+            <button type="button" id="saveAs" hidden data-ext=".cbmd">Save As…</button>
+            <button type="button" id="downloadCopy" hidden data-ext=".cbmd">Download Copy</button>
             <span class="file-group">Export</span>
             <button type="button" id="print" data-ext=".pdf">Print / PDF</button>
             <span class="file-group">Other</span>
@@ -66,6 +69,7 @@
       </details>
       <details class="ui-menu"><summary>Options</summary>
         <div class="menu-panel">
+          <button type="button" id="workingFolder" hidden>Working Folder…</button>
           <label class="menu-option"><input type="checkbox" id="manualPreview"> Manual Preview</label>
           <label class="menu-option"><input type="checkbox" id="figurineNotation" checked> Figurine Notation</label>
           <label class="menu-option"><input type="checkbox" id="numberDiagrams" checked> Number diagrams</label>
@@ -230,7 +234,8 @@ footer:
   <h2>Page and Column Layout</h2>
   <p>Put <code>\twocolumn</code> or <code>\onecolumn</code> on its own line to start a page with that layout. The layout persists until changed. Two-column pages fill left to right. <code>\columnbreak</code> advances to the next column (or page). <code>\pagebreak</code> starts a new page in the current layout.</p>
   <h2 id="help-shortcuts">Keyboard Shortcuts</h2>
-  <p>File → New Document starts a blank lesson. Open Document replaces the current lesson with a .cbmd document. Use Import Study for older .chesspgn.md files. Import Study (.cbpgn) and Import PGN (.pgn) add every game as lesson text, replacing an untouched example. Save Document downloads the editable lesson. Print / PDF opens the browser print dialog. Load Example restores the starter lesson.</p>
+  <p>File → New Document starts a blank lesson. Open Document replaces the current lesson with a .cbmd document. Use Import Study for older .chesspgn.md files. Import Study (.cbpgn) and Import PGN (.pgn) add every game as lesson text, replacing an untouched example. Save Document keeps the editable lesson. Print / PDF opens the browser print dialog. Load Example restores the starter lesson.</p>
+  <p>On supported browsers, Options → Working Folder sets the starting folder. File → Open Recent lists compatible files. Save updates the active file. Save As (Ctrl/⌘+Shift+S) changes the destination. Download Copy leaves it unchanged. Other browsers use downloads.</p>
   <p>If a notice says Windows-1252, check accented names before saving. Downloads use UTF-8. For parsing errors, use Show details to inspect the original message.</p>
   <p><b>Ctrl+S / Cmd+S:</b> Save Document (.cbmd). <b>Ctrl+P / Cmd+P:</b> Print. <b>Ctrl+Z / Cmd+Z:</b> Undo. <b>Tab in the editor:</b> Insert two spaces. <b>Shift+Tab:</b> Leave the editor. <b>Escape:</b> Close an open menu or help. In a menu, use Tab or the arrow keys to move between controls and Enter or Space to activate them.</p>
   <h2 id="help-about">About ChessMarkdown</h2>

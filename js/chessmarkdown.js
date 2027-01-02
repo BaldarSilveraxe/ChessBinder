@@ -15,26 +15,273 @@
     timer = setTimeout(() => notice.remove(), legacy ? 9e3 : 4e3);
   }
   function fileError(error) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "file-error";
-    dialog.setAttribute("aria-label", "File error");
+    const dialog2 = document.createElement("dialog");
+    dialog2.className = "file-error";
+    dialog2.setAttribute("aria-label", "File error");
     const message = document.createElement("p");
     message.textContent = error.message;
-    dialog.append(message);
+    dialog2.append(message);
     if (error.cause) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
       summary.textContent = "Show details";
       details.append(summary, document.createTextNode(error.cause.message.slice(0, 1500)));
-      dialog.append(details);
+      dialog2.append(details);
     }
     const close = document.createElement("button");
     close.textContent = "Close";
-    close.onclick = () => dialog.close();
-    dialog.append(close);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
+    close.onclick = () => dialog2.close();
+    dialog2.append(close);
+    dialog2.onclose = () => dialog2.remove();
+    document.body.append(dialog2);
+    dialog2.showModal();
+  }
+
+  // src/local-files.mjs
+  var extensions = {
+    study: [".cbpgn", ".md", ".json"],
+    document: [".cbmd", ".md", ".txt"],
+    pgn: [".pgn", ".txt"]
+  };
+  var labels = { study: "ChessBinder study", document: "ChessBinder document", pgn: "PGN games" };
+  var database;
+  function preferences(change) {
+    database ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open("chessbinder-local-files", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("settings");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return database.then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction("settings", change ? "readwrite" : "readonly");
+      const store = tx.objectStore("settings");
+      const request = store.get("files");
+      let state;
+      request.onsuccess = () => {
+        state = request.result || { recent: [] };
+        if (change) {
+          change(state);
+          store.put(state, "files");
+        }
+      };
+      tx.oncomplete = () => resolve(state);
+      tx.onabort = () => reject(tx.error);
+    }));
+  }
+  async function remember(handle, kind) {
+    try {
+      const { recent } = await preferences();
+      const prior = await Promise.all(recent.map(async (item) => await handle.isSameEntry(item.handle) ? item.id : null));
+      await preferences((state) => {
+        const entry = { handle, kind, id: crypto.randomUUID() };
+        state.recent = [entry, ...state.recent.filter((item) => !prior.includes(item.id))].slice(0, 10);
+      });
+    } catch {
+      notifyFile("File processed, but the browser could not update Open Recent.");
+    }
+  }
+  function dialog(title) {
+    const panel = document.createElement("dialog");
+    panel.className = "file-error local-files";
+    panel.setAttribute("aria-label", title);
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    panel.append(heading);
+    panel.onclose = () => panel.remove();
+    document.body.append(panel);
+    return panel;
+  }
+  function button(panel, text, run) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.onclick = () => attempt(run);
+    panel.append(b);
+    return b;
+  }
+  async function attempt(run) {
+    try {
+      await run();
+    } catch (e) {
+      if (e.name === "AbortError") return;
+      const message = {
+        NotAllowedError: "Access was denied. Choose the file again or save a copy with Save As.",
+        NotFoundError: "The file or folder may have moved. Choose it again or use Save As.",
+        SecurityError: "This browser blocked file access. Use a regular browser window or download a copy."
+      }[e.name];
+      fileError(message ? new Error(message, { cause: e }) : e);
+    }
+  }
+  async function folderSettings() {
+    const { folder } = await preferences();
+    const panel = dialog("Working Folder");
+    const note = document.createElement("p");
+    note.textContent = (folder ? "Current folder: " + folder.name : "No folder selected.") + " File pickers in all three tools will start here when possible. Forgetting a folder leaves files on disk.";
+    panel.append(note);
+    if (window.showDirectoryPicker) {
+      button(panel, folder ? "Change Folder\u2026" : "Select Folder\u2026", async () => {
+        const selected = await window.showDirectoryPicker({ mode: "read" });
+        await preferences((state) => {
+          state.folder = selected;
+        });
+        panel.close();
+        notifyFile("Working folder: " + selected.name);
+      });
+    }
+    if (folder) button(panel, "Forget Folder", async () => {
+      await preferences((state) => {
+        delete state.folder;
+      });
+      panel.close();
+      notifyFile("Working folder forgotten.");
+    });
+    button(panel, "Close", () => panel.close());
+    panel.showModal();
+  }
+  async function pickerOptions(kind, suggestedName) {
+    const ext = suggestedName ? extensions[kind].slice(0, 1) : extensions[kind];
+    const options = { types: [{ description: labels[kind], accept: { "text/plain": ext } }] };
+    if (suggestedName) options.suggestedName = suggestedName;
+    try {
+      const { folder } = await preferences();
+      if (folder) options.startIn = folder;
+    } catch {
+    }
+    return options;
+  }
+  async function unchanged(previous, current) {
+    if (previous.size !== current.size) return false;
+    try {
+      const a = new Uint8Array(await previous.arrayBuffer());
+      const b = new Uint8Array(await current.arrayBuffer());
+      return a.every((byte, i) => byte === b[i]);
+    } catch {
+      return false;
+    }
+  }
+  function localFiles(kind, load) {
+    let target = null, busy = false, generation = 0;
+    const canOpen = !!window.showOpenFilePicker;
+    const canSave = !!window.showSaveFilePicker;
+    const recent = document.getElementById("recentFiles");
+    const folder = document.getElementById("workingFolder");
+    const saveAs = document.getElementById("saveAs");
+    if (saveAs) {
+      saveAs.hidden = !canSave;
+      document.getElementById("downloadCopy").hidden = !canSave;
+      for (const item of [saveAs, document.getElementById("downloadCopy")])
+        item.addEventListener("click", () => {
+          item.closest("details").open = false;
+        });
+    }
+    const destination = document.createElement("span");
+    if (saveAs && canSave) {
+      destination.className = "save-destination";
+      saveAs.previousElementSibling.before(destination);
+    }
+    function setTarget(handle, snapshot) {
+      target = handle ? { handle, snapshot } : null;
+      destination.textContent = handle ? "Saving to " + handle.name : "Choose a location on first save";
+    }
+    const forget = () => {
+      setTarget(null);
+      generation++;
+    };
+    forget();
+    function operation(run) {
+      if (busy) return notifyFile("Please wait for the current file operation.");
+      busy = true;
+      recent.setAttribute("aria-busy", "true");
+      return attempt(run).finally(() => {
+        busy = false;
+        recent.removeAttribute("aria-busy");
+      });
+    }
+    async function open(handle, type, append = false) {
+      const file2 = await handle.getFile();
+      if (!await load(file2, type, append)) return;
+      if (kind === type && file2.name.toLowerCase().endsWith(extensions[type][0])) {
+        setTarget(handle, file2);
+      }
+      await remember(handle, type);
+    }
+    recent.hidden = !canOpen;
+    folder.hidden = !window.showDirectoryPicker;
+    folder.onclick = () => {
+      folder.closest("details")?.removeAttribute("open");
+      folder.closest("dialog")?.close();
+      attempt(folderSettings);
+    };
+    recent.onclick = () => {
+      recent.closest("details").open = false;
+      attempt(async () => {
+        const { recent: entries } = await preferences();
+        const panel = dialog("Open Recent");
+        const list = entries.filter((item) => kind === "document" || item.kind !== "document");
+        if (!list.length) panel.append("No recent files for this tool.");
+        for (const item of list) {
+          const imports = item.kind === "pgn" || kind === "document" && item.kind === "study";
+          button(panel, (imports ? "Import " : "Open ") + item.handle.name, () => {
+            panel.close();
+            return operation(async () => {
+              if (await item.handle.requestPermission({ mode: "read" }) !== "granted")
+                throw Error("Read access denied. Open the file again from the File menu.");
+              await open(item.handle, item.kind);
+            });
+          });
+        }
+        if (entries.length) button(panel, "Clear Recent Files", async () => {
+          await preferences((state) => {
+            state.recent = [];
+          });
+          panel.close();
+        });
+        button(panel, "Close", () => panel.close());
+        panel.showModal();
+      });
+    };
+    return {
+      forget,
+      canSave,
+      pick(input, type, append = false) {
+        if (!canOpen) return input.click();
+        return operation(async () => {
+          const [handle] = await window.showOpenFilePicker(await pickerOptions(type));
+          await open(handle, type, append);
+        });
+      },
+      save(name, content, as, saved, output = kind) {
+        return operation(async () => {
+          const revision = generation;
+          const handle = !as && target ? target.handle : await window.showSaveFilePicker(await pickerOptions(output, name));
+          const ext = extensions[output][0];
+          if (!handle.name.toLowerCase().endsWith(ext))
+            throw Error("Choose a filename ending in " + ext + ".");
+          if (await handle.requestPermission({ mode: "readwrite" }) !== "granted")
+            throw Error("Write access denied. Use Save As to choose a different file.");
+          const same = target && await target.handle.isSameEntry(handle);
+          const previous = same ? target.snapshot : await handle.getFile();
+          const stream = await handle.createWritable({ mode: "exclusive" });
+          try {
+            await stream.write(content);
+            if (generation !== revision) throw Error("The active file changed. Save again.");
+            if (!await unchanged(previous, await handle.getFile()))
+              throw Error("The file changed outside ChessBinder. Use Save As with a different name to keep both versions.");
+            await stream.close();
+          } catch (error) {
+            await stream.abort().catch(() => {
+            });
+            throw error;
+          }
+          if (generation === revision && saved) {
+            setTarget(handle, new Blob([content]));
+            saved(handle.name, content);
+          }
+          notifyFile("Saved " + handle.name + ".");
+          if (saved) await remember(handle, kind);
+        });
+      }
+    };
   }
 
   // src/constants.mjs
@@ -8414,7 +8661,7 @@
     const variation = data.variation ? ` data-variation="${data.variation}"` : "";
     const numbered = diagramToggle(data.number, cfg.numbered, "number");
     const { marks, circles, arrows } = drawingLayers(data, flip);
-    let squares = "", pieces = "", labels = "";
+    let squares = "", pieces = "", labels2 = "";
     for (let r = 0; r < 8; r++)
       for (let f = 0; f < 8; f++) {
         const origR = flip ? 7 - r : r, origF = flip ? 7 - f : f, piece = board[origR][origF], x = cfg.offset + f * cfg.square, y = cfg.offset + r * cfg.square;
@@ -8427,11 +8674,11 @@
     if (coordinates)
       for (let n = 0; n < 8; n++) {
         const file2 = flip ? alpha[7 - n] : alpha[n], rank2 = flip ? n + 1 : 8 - n;
-        labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file2}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank2}</text>`;
+        labels2 += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file2}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank2}</text>`;
       }
     const inset = coordinates ? 0 : cfg.offset - 2;
     const viewSize = cfg.viewBox - 2 * inset;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels}</g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels2}</g></svg>`;
     const caption = data.caption ? `<figcaption>${esc(data.caption)}</figcaption>` : "";
     return `<figure class="diagram" style="width:${limit}px" data-index="${index}" data-numbered="${numbered}"${variation}>${svg}${caption}<div class="diagram-toolbar"><button type="button" class="export-svg" aria-label="Save this chess diagram as SVG">Save SVG</button></div></figure>`;
   }
@@ -9837,7 +10084,7 @@
     "| File \u2192 Open Document | Replaces the lesson with a .cbmd document or legacy Markdown or text file. Use Import for games and studies. |",
     "| File \u2192 Import Study | Adds every game from a .cbpgn study as lesson text, replacing an untouched example. |",
     "| File \u2192 Import PGN | Adds every game from a .pgn file as lesson text, replacing an untouched example. |",
-    "| File \u2192 Save Document | Prompts for a filename and downloads the editable .cbmd document. |",
+    "| File \u2192 Save Document | Saves the active .cbmd file or asks for a destination. |",
     "| File \u2192 Print / PDF | Opens the browser print dialog. |",
     "| Help \u2192 Syntax Reference | Opens the built-in syntax reference, including publishing directives. |",
     "| Insert \u2192 Global Settings | Inserts front matter at the start, or moves to existing settings. |",
@@ -9849,7 +10096,7 @@
     "",
     "Enable **Show Save SVG** in the Options menu to display the **Save SVG** button beneath each diagram. Buttons are hidden by default, and the preference is saved locally. They never appear in printed documents; printing recalculates the pages without these controls. The exported SVG includes the board, pieces, optional coordinates, arrows, highlights and circles. The separate HTML caption is not included in the SVG export.",
     "",
-    "When you select **Save Document**, enter your preferred filename, such as London System.cbmd. The .cbmd extension is added automatically if omitted. The suggested name is the name of the opened document, the most recently saved filename, or the first document heading. Canceling the dialog leaves the document unchanged.",
+    "On supported browsers, Options \u2192 Working Folder sets the starting folder. File \u2192 Open Recent lists compatible files. Save updates the active file. Save As (Ctrl/\u2318+Shift+S) changes the destination. Download Copy leaves it unchanged. Other browsers use downloads. For a new lesson, choose a name such as London System.cbmd. The suggested name is the name of the opened document, the most recently saved filename, or the first document heading. Canceling the dialog leaves the document unchanged.",
     "",
     "## Keyboard shortcuts",
     "",
@@ -10225,7 +10472,7 @@
     }
     const ref = renderedDiagrams.refs[Number(figure.dataset.diagramEdit)];
     if (!ref) return;
-    const dialog = el("diagramEditor"), form = el("diagramEditorForm");
+    const dialog2 = el("diagramEditor"), form = el("diagramEditorForm");
     const initial = /* @__PURE__ */ Object.create(null);
     for (const key2 of DIAGRAM_EDITOR_FIELDS) {
       const control = form.elements.namedItem(key2);
@@ -10249,7 +10496,7 @@
       figure
     };
     el("diagramEditorError").hidden = true;
-    dialog.showModal();
+    dialog2.showModal();
   }
   function diagramEditorError(error) {
     const node3 = el("diagramEditorError");
@@ -10284,11 +10531,11 @@
     return copy;
   }
   function bindDiagramEditor() {
-    const dialog = el("diagramEditor"), form = el("diagramEditorForm");
-    const close = () => dialog.close();
+    const dialog2 = el("diagramEditor"), form = el("diagramEditorForm");
+    const close = () => dialog2.close();
     el("diagramEditorClose").onclick = close;
     el("diagramEditorCancel").onclick = close;
-    dialog.addEventListener("close", () => {
+    dialog2.addEventListener("close", () => {
       activeDiagram = null;
     });
     form.addEventListener("submit", (event) => {
@@ -11037,6 +11284,7 @@
     );
   }
   function replaceDocument(text, filename) {
+    files.forget();
     source.value = text;
     fallbackUndo.length = fallbackRedo.length = 0;
     lastFileSource = source.value;
@@ -11063,7 +11311,14 @@
     const title = heading ? heading[1].replace(/[*_`]/g, "") : "chessmarkdown";
     return normalizeMarkdownFilename(title) || "chessmarkdown.cbmd";
   }
-  function saveMarkdown() {
+  function saveMarkdown(as = false) {
+    if (!files.canSave) return downloadMarkdown();
+    return files.save(suggestedMarkdownFilename(), source.value, as, (name, text) => {
+      rememberMarkdownFilename(name);
+      lastFileSource = text;
+    });
+  }
+  function downloadMarkdown() {
     const requested = window.prompt(
       "Save Document as:",
       suggestedMarkdownFilename()
@@ -11076,8 +11331,10 @@
     }
     download(filename, source.value, "text/markdown;charset=utf-8");
     notifyFile("Download started: " + filename);
-    rememberMarkdownFilename(filename);
-    lastFileSource = source.value;
+    if (!files.canSave) {
+      rememberMarkdownFilename(filename);
+      lastFileSource = source.value;
+    }
   }
   function diagramTemplate() {
     return "\n\n```chess\nfen: " + START_FEN + "\ncaption: New diagram\n```\n";
@@ -11176,10 +11433,10 @@
         items[next]?.focus();
       });
       menu.addEventListener("click", (event) => {
-        const button = event.target.closest(".menu-panel button");
-        if (!button) return;
+        const button2 = event.target.closest(".menu-panel button");
+        if (!button2) return;
         menu.open = false;
-        if (document.activeElement === button || document.activeElement === document.body)
+        if (document.activeElement === button2 || document.activeElement === document.body)
           trigger.focus();
       });
     }
@@ -11271,7 +11528,7 @@
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!e.repeat) saveMarkdown();
+        if (!e.repeat && !document.querySelector("dialog[open]")) saveMarkdown(e.shiftKey);
       }
     });
     el("insert").onclick = () => {
@@ -11338,13 +11595,16 @@
           edit.start + edit.text.length - 1
         );
     };
+    files = localFiles("document", openLocalDocument);
     el("importGames").accept = studyFiles;
     el("importFile").onclick = el("importPgn").onclick = (event) => {
       el("importGames").accept = event.currentTarget.id === "importFile" ? studyFiles : pgnFiles;
-      el("importGames").click();
+      files.pick(el("importGames"), event.currentTarget.id === "importFile" ? "study" : "pgn");
     };
-    el("openFile").onclick = () => el("load").click();
-    el("save").onclick = saveMarkdown;
+    el("openFile").onclick = () => files.pick(el("load"), "document");
+    el("save").onclick = () => saveMarkdown();
+    el("saveAs").onclick = () => saveMarkdown(true);
+    el("downloadCopy").onclick = downloadMarkdown;
     el("print").onclick = () => {
       flushPendingRender();
       window.print();
@@ -11355,9 +11615,11 @@
       const file2 = e.target.files?.[0];
       if (!file2) return;
       e.target.value = "";
+      await openLocalDocument(file2, e.target.id === "load" ? "document" : e.target.accept === studyFiles ? "study" : "pgn");
+    };
+    async function openLocalDocument(file2, kind) {
       const request = ++loadRequest;
       try {
-        const kind = e.target.id === "load" ? "document" : e.target.accept === studyFiles ? "study" : "pgn";
         const { text, legacy } = await readFile(file2);
         if (request !== loadRequest) return;
         if (kind !== "document") {
@@ -11367,7 +11629,7 @@
           window.appendStudyText(lesson, "game");
           if (replace) rememberMarkdownFilename(normalizeMarkdownFilename(safeFilename(file2.name)));
           notifyFile("Added " + file2.name + " to your document.", legacy);
-          return;
+          return true;
         }
         checkFile(text, file2.name, kind);
         if (!confirmReplace()) return;
@@ -11376,10 +11638,12 @@
           normalizeMarkdownFilename(file2.name.replace(/\.txt$/i, ""))
         );
         notifyFile("Opened " + file2.name + ".", legacy);
+        return true;
       } catch (error) {
         if (request === loadRequest) fileError(error);
       }
-    };
+    }
+    ;
     preview.addEventListener("click", (e) => {
       const btn = e.target.closest("button.export-svg");
       if (!btn) {
@@ -11464,6 +11728,7 @@
     initAnnotations();
     initMarkdown();
   }
+  var files;
   initialize();
   window.ChessMarkdown = Object.freeze({ version: CONFIG.version });
   window.ChessBinder = window.ChessMarkdown;

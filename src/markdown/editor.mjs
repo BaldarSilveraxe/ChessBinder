@@ -1,3 +1,4 @@
+import { localFiles } from "../local-files.mjs";
 import { fileError, notifyFile } from "../file-feedback.mjs";
 import { checkFile, loadGames, publishCollection, readFile, pgnFiles, studyFiles } from "../formats.mjs";
 import { safeFilename } from "../export.mjs";
@@ -1229,7 +1230,7 @@ function download(filename, content, type) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), CONFIG.timing.downloadCleanup);
 }
-// Saving asks for a filename independently of the browser's download settings.
+// Suggested names persist independently of the active file handle.
 let markdownFilename = readStored(CONFIG.storage.filename, "");
 let lastFileSource = null;
 let loadRequest = 0;
@@ -1243,6 +1244,7 @@ function confirmReplace() {
   );
 }
 function replaceDocument(text, filename) {
+  files.forget();
   source.value = text;
   fallbackUndo.length = fallbackRedo.length = 0;
   lastFileSource = source.value;
@@ -1272,7 +1274,14 @@ function suggestedMarkdownFilename() {
   const title = heading ? heading[1].replace(/[*_`]/g, "") : "chessmarkdown";
   return normalizeMarkdownFilename(title) || "chessmarkdown.cbmd";
 }
-function saveMarkdown() {
+function saveMarkdown(as = false) {
+  if (!files.canSave) return downloadMarkdown();
+  return files.save(suggestedMarkdownFilename(), source.value, as, (name, text) => {
+    rememberMarkdownFilename(name);
+    lastFileSource = text;
+  });
+}
+function downloadMarkdown() {
   const requested = window.prompt(
     "Save Document as:",
     suggestedMarkdownFilename(),
@@ -1285,8 +1294,10 @@ function saveMarkdown() {
   }
   download(filename, source.value, "text/markdown;charset=utf-8");
   notifyFile("Download started: " + filename);
-  rememberMarkdownFilename(filename);
-  lastFileSource = source.value;
+  if (!files.canSave) {
+    rememberMarkdownFilename(filename);
+    lastFileSource = source.value;
+  }
 }
 function diagramTemplate() {
   return "\n\n```chess\nfen: " + START_FEN + "\ncaption: New diagram\n```\n";
@@ -1510,7 +1521,7 @@ function bindControls() {
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      if (!e.repeat) saveMarkdown();
+      if (!e.repeat && !document.querySelector("dialog[open]")) saveMarkdown(e.shiftKey);
     }
   });
   el("insert").onclick = () => {
@@ -1581,13 +1592,16 @@ function bindControls() {
         edit.start + edit.text.length - 1,
       );
   };
+  files = localFiles("document", openLocalDocument);
   el("importGames").accept = studyFiles;
   el("importFile").onclick = el("importPgn").onclick = (event) => {
     el("importGames").accept = event.currentTarget.id === "importFile" ? studyFiles : pgnFiles;
-    el("importGames").click();
+    files.pick(el("importGames"), event.currentTarget.id === "importFile" ? "study" : "pgn");
   };
-  el("openFile").onclick = () => el("load").click();
-  el("save").onclick = saveMarkdown;
+  el("openFile").onclick = () => files.pick(el("load"), "document");
+  el("save").onclick = () => saveMarkdown();
+  el("saveAs").onclick = () => saveMarkdown(true);
+  el("downloadCopy").onclick = downloadMarkdown;
   el("print").onclick = () => {
     flushPendingRender();
     window.print();
@@ -1599,10 +1613,12 @@ function bindControls() {
     if (!file) return;
     // Clear immediately so selecting the same file again works after cancellation.
     e.target.value = "";
+    await openLocalDocument(file, e.target.id === "load" ? "document"
+      : e.target.accept === studyFiles ? "study" : "pgn");
+  };
+  async function openLocalDocument(file, kind) {
     const request = ++loadRequest;
     try {
-      const kind = e.target.id === "load" ? "document"
-        : e.target.accept === studyFiles ? "study" : "pgn";
       const { text, legacy } = await readFile(file);
       if (request !== loadRequest) return;
       if (kind !== "document") {
@@ -1612,7 +1628,7 @@ function bindControls() {
         window.appendStudyText(lesson, "game");
         if (replace) rememberMarkdownFilename(normalizeMarkdownFilename(safeFilename(file.name)));
         notifyFile("Added " + file.name + " to your document.", legacy);
-        return;
+        return true;
       }
       checkFile(text, file.name, kind);
       if (!confirmReplace()) return;
@@ -1621,6 +1637,7 @@ function bindControls() {
         normalizeMarkdownFilename(file.name.replace(/\.txt$/i, "")),
       );
       notifyFile("Opened " + file.name + ".", legacy);
+      return true;
     } catch (error) {
       if (request === loadRequest) fileError(error);
     }
@@ -1715,6 +1732,7 @@ function initialize() {
   initAnnotations();
   initMarkdown();
 }
+let files;
 initialize();
 window.ChessMarkdown = Object.freeze({ version: CONFIG.version });
 // Keep the former diagnostics name for compatibility.

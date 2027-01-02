@@ -17,6 +17,7 @@
           <div class="file-panel">
             <span class="file-group">Open</span>
             <button type="button" id="open" data-ext=".cbpgn">Open Study</button>
+            <button id="recentFiles" type="button" hidden>Open Recent…</button>
             <span class="file-group">Import</span>
             <button type="button" id="importPgn" data-ext=".pgn">Import PGN</button>
             <button type="button" id="paste">Paste PGN</button>
@@ -123,6 +124,7 @@
     <dialog id="settings">
       <form method="dialog"><button class="close">Done</button></form>
       <h2>Options</h2>
+      <button type="button" id="workingFolder" hidden>Working Folder…</button>
       <fieldset>
         <legend>Reading</legend>
         <label><input id="hide" type="checkbox" /> Hide annotations</label>
