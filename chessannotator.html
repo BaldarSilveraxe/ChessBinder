@@ -169,6 +169,8 @@
               ><button data-action="prev" title="Previous move (Left)">◄</button
               ><button data-action="next" title="Next move (Right)">►</button
               ><button data-action="last" title="End of line">►|</button>
+              <button type="button" id="hint">Hint</button>
+              <span id="hint-message" role="status"></span>
             </div>
             <div class="position-info" id="position"></div>
           </div>
@@ -550,7 +552,7 @@
           <option value="variation">Current variation only</option>
         </select></div>
       <p>For completed games and study. Stockfish 19 Lite reviews both sides on this device. A diamond marks a move worth reviewing without revealing the evaluation or severity. No moves are suggested or annotated.</p>
-      <p>Current variation follows the selected branch from its first move, excluding nested alternatives. Turn off both the evaluation bar and critical move indicators to stop Stockfish.</p>
+      <p>Current variation follows the selected branch from its first move, excluding nested alternatives. Turn off both indicators to stop automatic analysis. Hint runs separately on demand.</p>
       <p id="review-save-warning" hidden>Preferences could not be saved in this browser.</p>
       <div class="actions"><button class="primary" data-action="close-dialog">Done</button></div>
     </dialog>
@@ -593,6 +595,11 @@
         separate from your notes. Include opening names in exports adds these
         comments to annotated PGN, ChessMarkdown and print, independently of
         the display setting. Raw PGN, study annotations and headers stay unchanged.
+      </p>
+      <p>
+        For completed games and study, click Hint beneath the board to see one or two piece types in random order.
+        A single piece type can represent several moves. Click again to hide it or cancel a search.
+        Changing positions clears the hint. This works even with the evaluation bar and diamonds off.
       </p>
       <p>
         Options → Board Analysis displays colored rings for either side without running Stockfish.

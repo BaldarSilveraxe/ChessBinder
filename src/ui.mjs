@@ -7,6 +7,7 @@ import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
 import { openingNote } from "./openings.mjs";
 import { treeLine, markerButton, commentLink } from "./tree-view.mjs";
+import { hintControl } from "./hint.mjs";
 import { analysisControls } from "./analysis-controls.mjs";
 import { boardMarkup } from "./board.mjs";
 import { quick, fill } from "./shared/annotations.mjs";
@@ -86,6 +87,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const review = createReview($);
+const updateHint = hintControl($("hint"), $("hint-message"));
 const analyze = analysisControls($, renderBoard);
 let games = [],
   activeGame = 0,
@@ -523,6 +525,7 @@ function boardSquare(square, promotion) {
   renderBoard();
 }
 function renderBoard() {
+  updateHint(selected);
   const chess = currentChess();
   const buf = boardMarkup(chess, picked, orientation, selected, options,
     analyze(chess, root, selected, orientation));
