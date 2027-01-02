@@ -113,11 +113,11 @@ Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw an
 
 ## Hint
 
-In ChessAnnotator, click **Hint** below the board to see one or two piece types for the side to move. Click again to hide the hint or cancel the search. Moving to another position clears the hint, including in variations. Use this for completed games and study.
+In ChessAnnotator, enable **Options → Engine → Show critical move indicators**. Select the move beside a ◇ to enable **Hint ↩**. The diamond itself stays passive. The evaluation bar can stay off.
 
-When you select a move marked ◇, the button reads **Hint ↶**. Click it to step back one move within that line. The caption names the move to reconsider. The hint excludes that exact move, but the same piece can still have a good alternative. The diamond itself stays passive. Hiding the clue leaves you at the earlier position.
+Click **Hint ↩** to step back one move within the same line and see one or two piece types. The caption names the move to reconsider. That exact move is excluded, but the same piece may have a good alternative. Click the clue to hide it or cancel the search. This leaves you at the earlier position. Navigating also clears the clue.
 
-Stockfish runs locally on demand, even with automatic engine features off. It examines up to five moves at depth 12. The hint includes the best move’s piece type and the highest-ranked different type less than half a pawn behind, if available. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
+The hint search runs locally on demand. It examines up to five moves at depth 12. The hint includes the best move’s piece type and the highest-ranked different type less than half a pawn behind, if available. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
 
 When the best score is a forced mate for either side, only lines with the same signed mate distance qualify. Castling shows a king and promotion shows a pawn. With one legal move the button says **One move**. Finished positions disable Hint. Hints never change the game or its exports.
 
@@ -207,7 +207,7 @@ The build also creates `dist/ChessViewer.html` and the three files in `dist/samp
 
 ## Publishing releases
 
-The suite version comes from `package.json`, independent of each editor’s version. A change to that version on `main` triggers publication after the full checks pass. The workflow also accepts matching `vX.Y.Z` tags. It skips existing releases. Pull requests only build and test the downloads.
+The build uses the suite version from `package.json` for all three tools, the Markdown guide and About. A change to that version on `main` triggers publication after the full checks pass. The workflow also accepts matching `vX.Y.Z` tags. It skips existing releases. Pull requests only build and test the downloads.
 
 ## Where to make changes
 

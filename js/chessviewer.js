@@ -8183,6 +8183,29 @@
     return label;
   }
 
+  // package.json
+  var package_default = {
+    name: "chessbinder",
+    version: "1.6.2",
+    private: true,
+    type: "module",
+    scripts: {
+      "update-openings": "node scripts/update-openings.mjs",
+      build: "node build.mjs && node scripts/samples.mjs",
+      test: "node --test tests/*.test.mjs",
+      "test:browser": "node tests/browser.mjs",
+      benchmark: "node tests/benchmark.mjs --incremental",
+      "benchmark:full": "node tests/benchmark.mjs"
+    },
+    dependencies: {
+      "chess.js": "1.4.0"
+    },
+    devDependencies: {
+      esbuild: "0.28.2",
+      playwright: "1.57.0"
+    }
+  };
+
   // src/shared/artwork.mjs
   var PIECE_NOTICE = 'Chess pieces by Cburnett, Wikimedia Commons (BSD 3-Clause)\n\nCopyright \xA9 The author\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nNeither the name of The author nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nThis software is provided by The author and contributors "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall The author and contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.\n';
   var SHAPES = {
@@ -8334,7 +8357,7 @@
 
   // src/shared/renderer.mjs
   var CONFIG = Object.freeze({
-    version: "1.1.0",
+    version: package_default.version,
     diagram: Object.freeze({
       min: 180,
       max: 700,

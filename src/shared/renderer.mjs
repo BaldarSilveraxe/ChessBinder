@@ -1,8 +1,9 @@
+import release from "../../package.json" with { type: "json" };
 import { visibleComment } from "./pgn-comments.mjs";
 import { SHAPES, PIECE_NOTICE } from "./artwork.mjs";
 import { NAG_META, NAG_PATHS } from "./annotations.mjs";
 const CONFIG = Object.freeze({
-  version: "1.1.0",
+  version: release.version,
   diagram: Object.freeze({
     min: 180,
     max: 700,
