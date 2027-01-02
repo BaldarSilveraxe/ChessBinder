@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/moves.css">
 <link rel="stylesheet" href="css/annotations.css">
     <link rel="stylesheet" href="css/file-menu.css" />
+    <link rel="stylesheet" href="css/evaluation-bar.css" />
   </head>
   <body>
     <header class="topbar">
@@ -91,6 +92,7 @@
             ><label><input type="checkbox" id="show-openings" /> Show opening names in comments</label>
             <label><input type="checkbox" id="export-openings" /> Include opening names in exports</label>
             <button data-action="engine">Engine…</button>
+            <button data-action="board-analysis">Board Analysis…</button>
             <button data-action="flip">Flip board</button>
           </div>
         </details>
@@ -150,11 +152,18 @@
         </div>
         <div class="workinner">
           <div class="board-wrap">
-            <div
+            <div class="board-frame">
+              <div id="bar" hidden>
+                <div id="track"><div id="fill"></div></div>
+                <span id="pointer"><span id="bar-symbol" class="meter-symbol" hidden></span></span>
+              </div>
+              <div
               id="board"
               class="board"
               aria-label="Interactive chessboard"
             ></div>
+            </div>
+            <div id="meter-message" role="status"></div>
             <div class="nav">
               <button data-action="first" title="Starting position">|◄</button
               ><button data-action="prev" title="Previous move (Left)">◄</button
@@ -507,8 +516,27 @@
         </button>
       </div>
     </dialog>
+    <dialog id="analysis-settings" aria-labelledby="analysis-title">
+      <h2 id="analysis-title">Board Analysis</h2>
+      <table>
+        <thead><tr><th scope="col">Highlight</th><th scope="col">White</th><th scope="col">Black</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><span class="key-loose"></span>Unprotected pieces</th><td><input type="checkbox" value="w-loose" aria-label="White unprotected pieces"></td><td><input type="checkbox" value="b-loose" aria-label="Black unprotected pieces"></td></tr>
+          <tr><th scope="row"><span class="key-under"></span>Under-defended pieces</th><td><input type="checkbox" value="w-under" aria-label="White under-defended pieces"></td><td><input type="checkbox" value="b-under" aria-label="Black under-defended pieces"></td></tr>
+          <tr><th scope="row"><span class="key-over"></span>Potentially overloaded defenders</th><td><input type="checkbox" value="w-over" aria-label="White potentially overloaded defenders"></td><td><input type="checkbox" value="b-over" aria-label="Black potentially overloaded defenders"></td></tr>
+        </tbody>
+      </table>
+      <p>Yellow marks pieces without a defender. Orange marks more attackers than defenders. Red marks the only defender of two or more attacked pieces.</p>
+      <p>Red takes priority over orange, then yellow. These counts include pawns and pinned pieces. Kings can defend but never receive rings. Check the tactics before drawing conclusions.</p>
+      <p id="analysis-warning" hidden>Preferences could not be saved in this browser.</p>
+      <div class="actions"><button id="clear-analysis">Clear All</button><button class="primary" data-action="close-dialog">Done</button></div>
+    </dialog>
     <dialog id="engine-settings" aria-labelledby="engine-title">
       <h2 id="engine-title">Engine review</h2>
+      <div class="meter-controls">
+        <label><input type="checkbox" id="show-meter"> Show evaluation bar</label>
+        <label><input type="checkbox" id="show-symbol"> Show floating evaluation symbol</label>
+      </div>
       <label><input type="checkbox" id="review-enabled" /> Show critical move indicators (◇)</label>
       <div class="field"><label for="review-threshold">Evaluation loss threshold</label>
         <select id="review-threshold"></select></div>
@@ -521,7 +549,7 @@
           <option value="variation">Current variation only</option>
         </select></div>
       <p>For completed games and study. Stockfish 19 Lite reviews both sides on this device. A diamond marks a move worth reviewing without revealing the evaluation or severity. No moves are suggested or annotated.</p>
-      <p>Current variation follows the selected branch from its first move, excluding nested alternatives. Turn off indicators to stop analysis.</p>
+      <p>Current variation follows the selected branch from its first move, excluding nested alternatives. Turn off both the evaluation bar and critical move indicators to stop Stockfish.</p>
       <p id="review-save-warning" hidden>Preferences could not be saved in this browser.</p>
       <div class="actions"><button class="primary" data-action="close-dialog">Done</button></div>
     </dialog>
@@ -564,6 +592,11 @@
         separate from your notes. Include opening names in exports adds these
         comments to annotated PGN, ChessMarkdown and print, independently of
         the display setting. Raw PGN, study annotations and headers stay unchanged.
+      </p>
+      <p>
+        Options → Board Analysis displays colored rings for either side without running Stockfish.
+        Options → Engine shows the position evaluation bar and floating symbol independently of critical move indicators.
+        These visual aids stay out of exports and printed diagrams.
       </p>
       <p>
         Options → Spell check comments enables native browser spelling

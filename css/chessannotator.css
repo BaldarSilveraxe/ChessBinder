@@ -1263,3 +1263,43 @@ dialog pre {
   pointer-events: none;
   z-index: 2;
 }
+
+.board-frame { position: relative; }
+.board-frame:has(#bar:not([hidden])) { margin-left: 26px; }
+.board-frame #bar { left: -22px; }
+#meter-message:not(:empty) { font-size: 12px; margin-top: 4px; }
+.meter-controls { display: grid; gap: 8px; margin-bottom: 14px; }
+.meter-controls label + label { padding-left: 20px; }
+.meter-controls label:has(:disabled) { opacity: .6; }
+#analysis-settings { width: min(460px, 94vw); }
+#analysis-settings table { border-collapse: collapse; width: 100%; }
+#analysis-settings th, #analysis-settings td {
+  padding: 9px 4px;
+  border-bottom: 1px solid #d4dfe4;
+  font-size: 14px;
+  text-align: center;
+}
+#analysis-settings th:first-child { text-align: left; }
+#analysis-settings input { width: 18px; height: 18px; accent-color: #137f72; cursor: pointer; }
+#analysis-settings p { font-size: 14px; line-height: 1.5; }
+.analysis-loose, .key-loose { --ring: #ffda27; }
+.analysis-under, .key-under { --ring: #ff8b13; }
+.analysis-over, .key-over { --ring: #ed3b45; }
+#analysis-settings th span, .board button[class*="analysis-"]::before {
+  border-radius: 50%;
+  border: 3px solid var(--ring);
+  box-shadow: 0 0 0 1px #2d241d66, inset 0 0 0 1px #2d241d66;
+}
+#analysis-settings th span {
+  display: inline-block;
+  height: 14px;
+  width: 14px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.board button[class*="analysis-"]::before {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  pointer-events: none;
+}

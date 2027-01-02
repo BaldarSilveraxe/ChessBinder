@@ -4,24 +4,14 @@ import { START } from "./constants.mjs";
 const meterCache = new WeakMap();
 const reviewCache = new WeakMap();
 
-export function startReview(
-  root,
-  current,
-  options,
-  display,
-  mark,
-  fail,
-  progress,
-) {
+export function liveMeter(root, current, display, fail) {
   const meter = evaluator(meterCache);
-  const engine = evaluator(reviewCache);
   let closed = false,
-    busy = false,
-    started = false;
+    busy = false;
   const standard = (node) => node === root && node.fen === START;
 
   async function live() {
-    if (closed || !options.meter) return;
+    if (closed) return;
     // Rewind is immediate even if a previous search is still pending.
     if (standard(current())) return display({ cp: 0 });
     if (busy) return;
@@ -39,6 +29,21 @@ export function startReview(
       busy = false;
     }
   }
+  return { run: live, stop() { closed = true; meter.stop(); } };
+}
+
+export function startReview(
+  root,
+  current,
+  options,
+  display,
+  mark,
+  fail,
+  progress,
+) {
+  const meter = liveMeter(root, current, display, fail);
+  const engine = evaluator(reviewCache);
+  let closed = false, started = false;
   async function review() {
     const queue = reviewNodes(root, root, "all");
     const threshold = Number(options.threshold);
@@ -70,7 +75,7 @@ export function startReview(
   }
   function run() {
     if (closed) return;
-    live();
+    if (options.meter) meter.run();
     if (!started && options.diamonds) {
       started = true;
       review();

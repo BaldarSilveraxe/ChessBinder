@@ -9996,8 +9996,172 @@
     return b;
   }
 
+  // src/board-analysis.mjs
+  function analyzeBoard(chess, enabled) {
+    const marks = /* @__PURE__ */ new Map();
+    if (!enabled.size) return marks;
+    const duties = /* @__PURE__ */ new Map();
+    for (const piece of chess.board().flat()) {
+      if (!piece || piece.type === "k") continue;
+      const { color, square } = piece;
+      const defenders = chess.attackers(square, color);
+      const attacks = chess.attackers(square, color === "w" ? "b" : "w").length;
+      if (!defenders.length && enabled.has(color + "-loose"))
+        marks.set(square, "loose");
+      if (attacks > defenders.length && enabled.has(color + "-under"))
+        marks.set(square, "under");
+      if (attacks && defenders.length === 1 && enabled.has(color + "-over")) {
+        const guard = defenders[0];
+        if (chess.get(guard).type !== "k")
+          duties.set(guard, (duties.get(guard) || 0) + 1);
+      }
+    }
+    for (const [square, count] of duties)
+      if (count >= 2) marks.set(square, "over");
+    return marks;
+  }
+
+  // src/viewer-engine.mjs
+  var meterCache = /* @__PURE__ */ new WeakMap();
+  function liveMeter(root2, current, display, fail) {
+    const meter = evaluator(meterCache);
+    let closed = false, busy = false;
+    const standard = (node3) => node3 === root2 && node3.fen === START;
+    async function live() {
+      if (closed) return;
+      if (standard(current())) return display({ cp: 0 });
+      if (busy) return;
+      busy = true;
+      try {
+        while (!closed && !standard(current())) {
+          const node3 = current();
+          const value = await meter.score(node3);
+          if (closed) return;
+          if (node3 === current()) return display(value);
+        }
+      } catch {
+        if (!closed) fail();
+      } finally {
+        busy = false;
+      }
+    }
+    return { run: live, stop() {
+      closed = true;
+      meter.stop();
+    } };
+  }
+
+  // src/position-nag.mjs
+  function positionNag(score, side) {
+    if (score.mate !== void 0)
+      return (score.mate > 0 ? side : -side) > 0 ? 18 : 19;
+    const cp = score.cp * side;
+    const magnitude = Math.abs(cp);
+    if (magnitude <= 35) return 10;
+    const white = magnitude <= 100 ? 14 : magnitude < 300 ? 16 : 18;
+    return white + (cp < 0 ? 1 : 0);
+  }
+
+  // src/shared/evaluation-bar.mjs
+  function paintMeter($2, current, value, floating) {
+    const symbol = $2("bar").querySelector(".meter-symbol");
+    $2("bar").hidden = false;
+    const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
+    const pawns = value.mate !== void 0 ? (value.mate > 0 ? 12 : -12) * sign : value.cp * sign / 100;
+    $2("fill").style.transform = $2("pointer").style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+    symbol.hidden = !floating;
+    if (floating) {
+      symbol.innerHTML = nagSymbol(positionNag(value, sign));
+    }
+    $2("bar").removeAttribute("aria-busy");
+  }
+
+  // src/analysis-controls.mjs
+  function analysisControls($2, redraw) {
+    const key3 = "chessBinder.annotator.analysis.v1";
+    const enabled = /* @__PURE__ */ new Set();
+    const inputs = [...$2("analysis-settings").querySelectorAll("input")];
+    const bar = $2("bar"), meter = $2("show-meter"), symbol = $2("show-symbol");
+    let prefs = {};
+    try {
+      prefs = JSON.parse(localStorage.getItem(key3)) || {};
+    } catch {
+    }
+    meter.checked = prefs.meter === true;
+    symbol.checked = prefs.symbol !== false;
+    for (const input of inputs)
+      input.checked = prefs[input.value] === true;
+    let job, current, game;
+    function stop() {
+      job?.stop();
+      job = current = game = null;
+      bar.hidden = true;
+      $2("meter-message").textContent = "";
+    }
+    function failure(message) {
+      bar.hidden = true;
+      $2("meter-message").textContent = message;
+    }
+    function update() {
+      enabled.clear();
+      const values = { meter: meter.checked, symbol: symbol.checked };
+      symbol.disabled = !meter.checked;
+      for (const input of inputs) {
+        values[input.value] = input.checked;
+        if (input.checked) enabled.add(input.value);
+      }
+      return values;
+    }
+    function change() {
+      const values = update();
+      try {
+        localStorage.setItem(key3, JSON.stringify(values));
+      } catch {
+        $2("analysis-warning").hidden = $2("review-save-warning").hidden = false;
+      }
+      if (!meter.checked) stop();
+      $2("bar-symbol").hidden = !symbol.checked;
+      current = null;
+      redraw();
+    }
+    update();
+    for (const input of [...inputs, meter, symbol]) input.onchange = change;
+    $2("clear-analysis").onclick = () => {
+      for (const input of inputs) input.checked = false;
+      change();
+    };
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) redraw();
+    });
+    return (chess, root2, selected2, orientation2) => {
+      if (meter.checked) {
+        if (game !== root2) {
+          stop();
+          game = root2;
+          $2("bar-symbol").hidden = true;
+          $2("fill").style.removeProperty("transform");
+          $2("pointer").style.removeProperty("transform");
+          job = liveMeter(root2, () => current, (value) => {
+            if (!value) return failure("Position timed out");
+            $2("meter-message").textContent = "";
+            paintMeter($2, current, value, symbol.checked);
+          }, () => failure("Engine unavailable"));
+        }
+        bar.classList.toggle("flipped", orientation2 === "black");
+        if (current !== selected2) {
+          current = selected2;
+          bar.hidden = false;
+          bar.setAttribute("aria-busy", "true");
+          job.run();
+        }
+      }
+      return analyzeBoard(chess, enabled);
+    };
+  }
+
   // src/board.mjs
-  function boardMarkup(chess, picked2, orientation2, selected2, options2) {
+  function boardMarkup(chess, picked2, orientation2, selected2, options2, analysis = /* @__PURE__ */ new Map()) {
     const target = picked2 ? new Set(chess.moves({ square: picked2, verbose: true }).map((m) => m.to)) : /* @__PURE__ */ new Set();
     const flip = orientation2 === "black";
     let buf = "";
@@ -10007,9 +10171,11 @@
         let cl = ["square", (r + c) % 2 ? "dark" : "light"];
         if (selected2.move && (selected2.move.from === square || selected2.move.to === square))
           cl.push("last");
+        const marker = analysis.get(square);
+        if (marker) cl.push("analysis-" + marker);
         if (square === picked2) cl.push("selected");
         if (target.has(square)) cl.push("target");
-        buf += '<button type="button" tabindex="-1" class="' + cl.join(" ") + '" data-square="' + square + '" aria-label="' + square + (p ? " " + (p.color === "w" ? "White" : "Black") + " " + p.type : "") + '">' + (piece ? '<svg viewBox="0 0 45 45" aria-hidden="true">' + SHAPES[piece] + "</svg>" : "") + (options2.coordinates && c === 0 ? '<span class="coord rank">' + square[1] + "</span>" : "") + (options2.coordinates && r === 7 ? '<span class="coord file">' + square[0] + "</span>" : "") + "</button>";
+        buf += '<button type="button" tabindex="-1" class="' + cl.join(" ") + '" data-square="' + square + '" aria-label="' + square + (p ? " " + (p.color === "w" ? "White" : "Black") + " " + p.type : "") + (marker ? ", " + { loose: "unprotected", under: "under-defended", over: "potentially overloaded defender" }[marker] : "") + '">' + (piece ? '<svg viewBox="0 0 45 45" aria-hidden="true">' + SHAPES[piece] + "</svg>" : "") + (options2.coordinates && c === 0 ? '<span class="coord rank">' + square[1] + "</span>" : "") + (options2.coordinates && r === 7 ? '<span class="coord file">' + square[0] + "</span>" : "") + "</button>";
       }
     const { marks, arrows, circles } = drawingLayers(drawingData(selected2), flip);
     if (marks || arrows || circles) {
@@ -10452,6 +10618,7 @@
     document.querySelectorAll('[data-action^="send-"]').forEach((button2) => button2.remove());
   var $ = (id) => document.getElementById(id);
   var review = createReview($);
+  var analyze = analysisControls($, renderBoard);
   var games = [];
   var activeGame = 0;
   var pgnScope = "current";
@@ -10838,7 +11005,14 @@
   }
   function renderBoard() {
     const chess = currentChess();
-    const buf = boardMarkup(chess, picked, orientation, selected, options);
+    const buf = boardMarkup(
+      chess,
+      picked,
+      orientation,
+      selected,
+      options,
+      analyze(chess, root, selected, orientation)
+    );
     const active = document.activeElement?.dataset.square;
     $("board").innerHTML = buf;
     if (active) focusSquare(active);
@@ -11420,6 +11594,9 @@
         break;
       case "help":
         $("help-dialog").showModal();
+        break;
+      case "board-analysis":
+        $("analysis-settings").showModal();
         break;
       case "engine":
         $("engine-settings").showModal();
