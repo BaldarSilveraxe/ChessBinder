@@ -60,6 +60,14 @@ In ChessMarkdown, **File → Import Study** or **File → Import PGN** appends e
 
 Older .chesspgn.md studies and legacy .cbpgn or .json study files still open. Ordinary .md and .txt documents open in ChessMarkdown. Both native formats are plain text. The .cbpgn study retains the original fenced ChessPGNMarkdown format. You can keep existing filenames until your next save.
 
+### Opening and importing safely
+
+Each command checks the selected file even if you choose “All files” in the picker. **Open Study** expects a study. **Open Document** replaces a lesson with a document and never appends games. To add games in ChessMarkdown, use **Import Study** or **Import PGN**. A wrong format or failed import leaves your current work in place. For example, a .chesspgn.md file is a legacy study, so use **Import Study** in ChessMarkdown.
+
+ChessBinder tries UTF-8 first. For .pgn and .txt files with invalid UTF-8, it tries Windows-1252, which covers common Western European names such as Müller. A notice identifies this fallback. Check the names before saving, especially for other writing systems. For a different encoding, convert the original to UTF-8 first. Downloads use UTF-8.
+
+A brief message confirms opening, importing, appending or starting a download. For a parsing error, **Show details** reveals the original error. Check the game number and move before editing the original file.
+
 File imports accept up to 20 MB. Game collections support up to 1,000 games and 2 MB of PGN per game. Browser draft storage may fill sooner. Save a copy to disk if autosave reports a problem.
 
 ## Offline downloads

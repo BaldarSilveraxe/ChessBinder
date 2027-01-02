@@ -1,5 +1,6 @@
+import { fileError, notifyFile } from "./file-feedback.mjs";
 import "./file-menu.mjs";
-import { openGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
+import { loadGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
 import { visibleComment, editComment } from "./shared/pgn-comments.mjs";
 import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
@@ -854,7 +855,7 @@ function download(body, ext, type = "text/plain", scope = "current") {
       ? safeFilename(filename)
       : exportBase(scope === "all")) + ext;
   downloadFile(body, name, type);
-  status("Download started: " + name + ".");
+  notifyFile("Download started: " + name);
 }
 async function copy(body, label) {
   await copyText(body);
@@ -977,7 +978,13 @@ function action(a) {
     case "import-paste": {
       const text = $("paste-text").value;
       if (!text.trim()) throw Error("Paste a PGN game first.");
-      const parsed = parsePGNCollection(text);
+      let parsed;
+      try {
+        parsed = loadGames(text, "", "pgn").games;
+      } catch (error) {
+        fileError(error);
+        return;
+      }
       const append = $("append-paste").checked;
       if (append) checkAppend(parsed.length);
       if (!append && !confirmReplace()) return;
@@ -985,6 +992,7 @@ function action(a) {
       if (append) appendGames(parsed);
       else replaceGames(parsed, "imported-game");
       $("paste-dialog").close();
+      notifyFile(append ? "Appended PGN to your study." : "Imported PGN.");
       changed(
         parsed.length === 1 && !append
           ? "PGN imported."
@@ -1348,7 +1356,9 @@ $("file").addEventListener("change", async () => {
   $("file").value = "";
   if (!f) return;
   try {
-    const opened = openGames(await readFile(f), f.name);
+    const kind = $("file").accept === studyFiles ? "study" : "pgn";
+    const { text, legacy } = await readFile(f);
+    const opened = loadGames(text, f.name, kind);
     flushPending();
     if (!confirmReplace()) return;
     const saved = historyEntry(null);
@@ -1358,9 +1368,11 @@ $("file").addEventListener("change", async () => {
     } else replaceGames(opened.games, safeFilename(f.name));
     pushHistory(undo, saved);
     redo = [];
-    changed("Opened " + f.name + ".");
+    const message = (opened.data ? "Opened " : "Imported ") + f.name + ".";
+    changed(message);
+    notifyFile(message, legacy);
   } catch (e) {
-    error(e);
+    fileError(e);
   }
 });
 $("append-file").addEventListener("change", async () => {
@@ -1368,14 +1380,17 @@ $("append-file").addEventListener("change", async () => {
   $("append-file").value = "";
   if (!f) return;
   try {
-    const parsed = parsePGNCollection(await readFile(f));
+    const { text, legacy } = await readFile(f);
+    const { games: parsed } = loadGames(text, f.name, "pgn");
     checkAppend(parsed.length);
     flushPending();
     beginChange(null);
     appendGames(parsed);
-    changed("Appended " + parsed.length + " game(s).");
+    const message = "Appended " + f.name + " to your study.";
+    changed(message);
+    notifyFile(message, legacy);
   } catch (e) {
-    error(e);
+    fileError(e);
   }
 });
 $("game-select").addEventListener("change", () =>

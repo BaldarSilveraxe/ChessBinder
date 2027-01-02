@@ -1,5 +1,6 @@
+import { fileError, notifyFile } from "./file-feedback.mjs";
 import "./file-menu.mjs";
-import { openGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
+import { loadGames, readFile, pgnFiles, studyFiles } from "./formats.mjs";
 import { visibleComment } from "./shared/pgn-comments.mjs";
 import { EXAMPLE } from "./constants.mjs";
 import {
@@ -115,8 +116,8 @@ function remember() {
   };
   session?.save({ activeIndex, positions, showOpenings: opts.showOpenings });
 }
-async function read(text, example = false, bookmark = null, name = "") {
-  const collection = openGames(text, name);
+async function read(text, example = false, bookmark = null, name = "", kind = "auto") {
+  const collection = loadGames(text, name, kind);
   const { data } = collection;
   if (!collection.games.length) throw Error("No games found.");
   if (!restoring && session) {
@@ -225,9 +226,12 @@ $("file").onchange = async (e) => {
   e.target.value = "";
   if (!f) return;
   try {
-    await read(await readFile(f), false, null, f.name);
+    const kind = e.target.accept === studyFiles ? "study" : "pgn";
+    const { text, legacy } = await readFile(f);
+    await read(text, false, null, f.name, kind);
+    notifyFile((kind === "study" ? "Opened " : "Imported ") + f.name + ".", legacy);
   } catch (err) {
-    alert(err.message);
+    fileError(err);
   }
 };
 $("paste").onclick = () => {
@@ -241,8 +245,9 @@ $("load").onclick = async () => {
     await read($("source").value);
     $("importer").close();
     $("source").value = "";
+    notifyFile("Loaded pasted game data.");
   } catch (err) {
-    $("error").textContent = err.message;
+    fileError(err);
   }
 };
 
@@ -585,6 +590,7 @@ $("edit").onclick = () => {
   const name = "viewer.cbpgn";
   const fallback = () => {
     downloadFile(body, name);
+    notifyFile("Download started: " + name);
     $("status").textContent = "Open the download in ChessAnnotator.";
   };
   if (offline) return fallback();

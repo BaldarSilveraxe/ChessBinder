@@ -1,4 +1,5 @@
-import { isStudy, openGames, publishCollection, readFile, pgnFiles, studyFiles } from "../formats.mjs";
+import { fileError, notifyFile } from "../file-feedback.mjs";
+import { checkFile, loadGames, publishCollection, readFile, pgnFiles, studyFiles } from "../formats.mjs";
 import { safeFilename } from "../export.mjs";
 import { assignDiagramNumbers } from "../shared/diagram-links.mjs";
 import { starter, previewDelay } from "./starter.mjs";
@@ -1283,6 +1284,7 @@ function saveMarkdown() {
     return;
   }
   download(filename, source.value, "text/markdown;charset=utf-8");
+  notifyFile("Download started: " + filename);
   rememberMarkdownFilename(filename);
   lastFileSource = source.value;
 }
@@ -1599,24 +1601,28 @@ function bindControls() {
     e.target.value = "";
     const request = ++loadRequest;
     try {
-      const text = await readFile(file);
+      const kind = e.target.id === "load" ? "document"
+        : e.target.accept === studyFiles ? "study" : "pgn";
+      const { text, legacy } = await readFile(file);
       if (request !== loadRequest) return;
-      if (e.target.id === "importGames" || (/\.md$/i.test(file.name) && isStudy(text)) || /\.(pgn|cbpgn|json)$/i.test(file.name)) {
-        const collection = openGames(text, file.name);
+      if (kind !== "document") {
+        const collection = loadGames(text, file.name, kind);
         const replace = !source.value.trim() || isSample();
         const lesson = publishCollection(collection);
         window.appendStudyText(lesson, "game");
         if (replace) rememberMarkdownFilename(normalizeMarkdownFilename(safeFilename(file.name)));
+        notifyFile("Added " + file.name + " to your document.", legacy);
         return;
       }
-      if (request !== loadRequest || !confirmReplace()) return;
+      checkFile(text, file.name, kind);
+      if (!confirmReplace()) return;
       replaceDocument(
         text,
         normalizeMarkdownFilename(file.name.replace(/\.txt$/i, "")),
       );
+      notifyFile("Opened " + file.name + ".", legacy);
     } catch (error) {
-      if (request === loadRequest)
-        status.textContent = "Could not open file: " + error.message;
+      if (request === loadRequest) fileError(error);
     }
   };
   preview.addEventListener("click", (e) => {

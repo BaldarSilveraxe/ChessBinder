@@ -55,6 +55,17 @@ export async function testFiles(browser, origin) {
     }
     const editorGroups = ["New", "Open", "Import", "Save", "Export", "Other"];
     const studyCommand = ["Open Study", ".cbpgn"];
+    async function pick(frame, command, file) {
+      await frame.locator("details.file-menu summary").first().click();
+      const chooser = page.waitForEvent("filechooser");
+      await frame.locator(command).click();
+      await (await chooser).setFiles(file);
+    }
+    const legacy = {
+      name: "legacy.pgn",
+      mimeType: "text/plain",
+      buffer: Buffer.from('[White "Müller"]\n\n1. e4 *', "latin1"),
+    };
     const a = await tool("Annotator");
     await checkMenu(a, editorGroups, studyCommand);
     await a.locator("summary").filter({ hasText: /^Game$/ }).click();
@@ -90,6 +101,17 @@ export async function testFiles(browser, origin) {
     await page.setViewportSize({ width: 1366, height: 768 });
     await viewer.locator("#file").setInputFiles(study);
     await viewer.locator("#book .ref").nth(2).waitFor({ state: "attached" });
+    await pick(viewer, "#importPgn", legacy);
+    await viewer.locator("#names").filter({ hasText: "Müller" }).waitFor();
+    await viewer.locator(".file-notice").filter({ hasText: "Windows-1252" }).waitFor();
+    await pick(viewer, "#importPgn", { ...legacy, buffer: Buffer.from("hello there") });
+    const failure = viewer.locator(".file-error");
+    await failure.locator("p").filter({ hasText: "doesn't look like a PGN" }).waitFor();
+    assert.doesNotMatch(await failure.innerText(), /rnbqkbnr/);
+    await failure.locator("summary").click();
+    assert.match(await failure.innerText(), /hello/);
+    await failure.locator("button").click();
+    assert.match(await viewer.locator("#names").innerText(), /Müller/);
     const m = await tool("Markdown");
     await checkMenu(m, editorGroups, ["Import Study", ".cbpgn"]);
     await m.locator("#load").setInputFiles(lesson);
@@ -110,6 +132,12 @@ export async function testFiles(browser, origin) {
       );
     await waitFor("How can White support d4?");
     await source.fill("# Notes");
+    for (const wrong of [study, legacy]) {
+      await m.locator("#load").setInputFiles(wrong);
+      await m.locator(".file-error p").filter({ hasText: "Import" }).waitFor();
+      await m.locator(".file-error button").click();
+      assert.equal(await source.inputValue(), "# Notes");
+    }
     await m.locator("#importGames").setInputFiles(study);
     await waitFor("How can White support d4?");
     assert.match(await source.inputValue(), /^# Notes/);
@@ -117,9 +145,7 @@ export async function testFiles(browser, origin) {
       await source.inputValue(),
       /ChessPGNMarkdown|figurine: true/,
     );
-    await m
-      .locator("#importGames")
-      .setInputFiles({
+    await pick(m, "#importPgn", {
         name: "more.pgn",
         mimeType: "text/plain",
         buffer: Buffer.from("1. e4 {My imported comment} *"),
