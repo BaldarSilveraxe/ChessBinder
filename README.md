@@ -111,6 +111,20 @@ Play on from the marked position to add analysis. The heading appears only when 
 
 Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw and annotated PGN stop at the result, including the PGN block inside a project. The project stores the continuation separately with its starting FEN. ChessMarkdown and print include it as an indented line with variation diagram references. Removing the marker makes those moves part of PGN again. Use version 1.2.0 or newer to edit projects containing continuations.
 
+## Board analysis
+
+In ChessAnnotator, choose **Options → Board Analysis**. Enable any combination for White and Black. **Clear All** turns off all six rings. These controls work without Stockfish.
+
+| Ring | What to check |
+| --- | --- |
+| Yellow · Unprotected | No friendly piece defends the piece, even if nobody attacks it. |
+| Orange · Under-defended | More enemies attack than friends defend, including an attacked piece with no defenders. |
+| Red · Potentially overloaded | This piece is the only defender of at least two attacked friendly pieces. |
+
+Red takes priority over orange, then yellow, among enabled options. Pawns count. Kings count as attackers and defenders but never receive rings. Pinned pieces count geometrically. Check exchanges and tactics yourself. A red ring alone does not prove an overload.
+
+In **Options → Engine**, enable **Show evaluation bar** independently of the critical move diamonds. The optional floating symbol shows the same assessment as ChessViewer, without numbers or suggested moves. Both the bar and board rings start off. Settings stay in the browser. The display updates on moves, variations and flips, and stays out of study files, PGN, lessons and printed diagrams.
+
 ## Critical move review
 
 Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.
@@ -118,8 +132,8 @@ Use **Options → Engine** in ChessAnnotator for completed games and study. The 
 - Default threshold of 0.50 pawns for either player. Choose 0.25, 0.50, 0.75, 1.00, 1.50 or 2.00. The threshold is inclusive.
 - Mainline only by default. All lines includes nested variations. Current variation follows the selected branch from its first alternate move through its continuation. Select a nested alternative to switch to it.
 - Preferences stay in browser storage. Evaluations stay in memory per game node. Changing sensitivity reuses results. Switching off stops the worker and clears the display.
-- Stockfish 19 Lite compares the position before each move with the resulting position from the mover's perspective. Both tools offer Quick (12/15), Standard (18/20, default) and Deep (20/22) under Review depth. The first depth screens each move. The second checks every candidate, losses up to 0.20 pawns below the chosen threshold and potential mate transitions. Only the deeper result can produce a diamond. If the played move matches Stockfish’s first choice at that confirmation depth, both tools suppress the diamond regardless of the apparent score change. Progress counts individual moves by either player. The viewer’s live bar stays at depth 12. Missed or allowed forced mates are flagged separately at any threshold.
-- A progress bar above the notation tracks reviewed moves. The final count fades after a few seconds unless a search was skipped. The Viewer runs its live meter separately from diamond review. Each new position search starts with cleared Stockfish history so navigation and variation order do not affect the result. The standard starting board displays = at 50/50 immediately. Custom starting positions use the engine.
+- Stockfish 19 Lite compares the position before each move with the resulting position from the mover's perspective. Both tools offer Quick (12/15), Standard (18/20, default) and Deep (20/22) under Review depth. The first depth screens each move. The second checks every candidate, losses up to 0.20 pawns below the chosen threshold and potential mate transitions. Only the deeper result can produce a diamond. If the played move matches Stockfish’s first choice at that confirmation depth, both tools suppress the diamond regardless of the apparent score change. Progress counts individual moves by either player. The live bar in both tools stays at depth 12. Missed or allowed forced mates are flagged separately at any threshold.
+- A progress bar above the notation tracks reviewed moves. The final count fades after a few seconds unless a search was skipped. Each tool runs its live meter separately from diamond review. Each new position search starts with cleared Stockfish history so navigation and variation order do not affect the result. The standard starting board displays = at 50/50 immediately. Custom starting positions use the engine.
 - Estimates can change with deeper search. Each evaluation starts from FEN, so earlier repetitions are unavailable. Reviewing a large game or every variation can take time and battery power.
 
 The hosted site loads a local worker from `vendor/stockfish/`. The portable build embeds both engine files. No games or positions are sent to a remote analysis service.

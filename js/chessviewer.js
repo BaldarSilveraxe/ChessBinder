@@ -9337,6 +9337,20 @@
     return white + (cp < 0 ? 1 : 0);
   }
 
+  // src/shared/evaluation-bar.mjs
+  function paintMeter($2, current2, value, floating) {
+    const symbol = $2("bar").querySelector(".meter-symbol");
+    $2("bar").hidden = false;
+    const sign = current2.fen.split(" ")[1] === "w" ? 1 : -1;
+    const pawns = value.mate !== void 0 ? (value.mate > 0 ? 12 : -12) * sign : value.cp * sign / 100;
+    $2("fill").style.transform = $2("pointer").style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
+    symbol.hidden = !floating;
+    if (floating) {
+      symbol.innerHTML = nagSymbol(positionNag(value, sign));
+    }
+    $2("bar").removeAttribute("aria-busy");
+  }
+
   // src/review-progress.mjs
   function reviewProgress(host) {
     let timer2;
@@ -9429,13 +9443,12 @@
   // src/viewer-engine.mjs
   var meterCache = /* @__PURE__ */ new WeakMap();
   var reviewCache = /* @__PURE__ */ new WeakMap();
-  function startReview(root, current2, options, display2, mark, fail, progress2) {
+  function liveMeter(root, current2, display2, fail) {
     const meter = evaluator(meterCache);
-    const engine = evaluator(reviewCache);
-    let closed = false, busy = false, started = false;
+    let closed = false, busy = false;
     const standard = (node3) => node3 === root && node3.fen === START;
     async function live() {
-      if (closed || !options.meter) return;
+      if (closed) return;
       if (standard(current2())) return display2({ cp: 0 });
       if (busy) return;
       busy = true;
@@ -9452,6 +9465,15 @@
         busy = false;
       }
     }
+    return { run: live, stop() {
+      closed = true;
+      meter.stop();
+    } };
+  }
+  function startReview(root, current2, options, display2, mark, fail, progress2) {
+    const meter = liveMeter(root, current2, display2, fail);
+    const engine = evaluator(reviewCache);
+    let closed = false, started = false;
     async function review2() {
       const queue = reviewNodes(root, root, "all");
       const threshold = Number(options.threshold);
@@ -9481,7 +9503,7 @@
     }
     function run() {
       if (closed) return;
-      live();
+      if (options.meter) meter.run();
       if (!started && options.diamonds) {
         started = true;
         review2();
@@ -9795,15 +9817,7 @@
       $("status").textContent = "Position timed out";
       return;
     }
-    $("bar").hidden = !opts.meter;
-    const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
-    const pawns = value.mate !== void 0 ? (value.mate > 0 ? 12 : -12) * sign : value.cp * sign / 100;
-    $("fill").style.transform = $("pointer").style.transform = "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
-    if (opts.meter && opts.floating) {
-      $("evaluation").innerHTML = nagSymbol(positionNag(value, sign));
-      $("evaluation").hidden = false;
-    }
-    $("bar").removeAttribute("aria-busy");
+    paintMeter($, current, value, opts.floating);
     $("status").textContent = "";
   }
   function render() {

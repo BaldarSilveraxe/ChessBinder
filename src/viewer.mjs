@@ -21,7 +21,7 @@ import {
 import { copyText, downloadFile } from "./export.mjs";
 import { setupDepth, thresholds } from "./engine.mjs";
 import { drawBoard } from "./viewer-board.mjs";
-import { positionNag } from "./position-nag.mjs";
+import { paintMeter } from "./shared/evaluation-bar.mjs";
 import { reviewProgress } from "./review-progress.mjs";
 import { startReview } from "./viewer-engine.mjs";
 
@@ -370,19 +370,7 @@ function display(value) {
     $("status").textContent = "Position timed out";
     return;
   }
-  $("bar").hidden = !opts.meter;
-  const sign = current.fen.split(" ")[1] === "w" ? 1 : -1;
-  const pawns =
-    value.mate !== undefined
-      ? (value.mate > 0 ? 12 : -12) * sign
-      : (value.cp * sign) / 100;
-  $("fill").style.transform = $("pointer").style.transform =
-    "translateY(" + (50 - 49 * Math.tanh(pawns / 4)) + "%)";
-  if (opts.meter && opts.floating) {
-    $("evaluation").innerHTML = nagSymbol(positionNag(value, sign));
-    $("evaluation").hidden = false;
-  }
-  $("bar").removeAttribute("aria-busy");
+  paintMeter($, current, value, opts.floating);
   $("status").textContent = "";
 }
 function render() {

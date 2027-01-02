@@ -7,6 +7,7 @@ import { createReview } from "./review.mjs";
 import { assignDiagramNumbers } from "./shared/diagram-links.mjs";
 import { openingNote } from "./openings.mjs";
 import { treeLine, markerButton, commentLink } from "./tree-view.mjs";
+import { analysisControls } from "./analysis-controls.mjs";
 import { boardMarkup } from "./board.mjs";
 import { quick, fill } from "./shared/annotations.mjs";
 if (window === window.top)
@@ -85,6 +86,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const review = createReview($);
+const analyze = analysisControls($, renderBoard);
 let games = [],
   activeGame = 0,
   pgnScope = "current",
@@ -522,7 +524,8 @@ function boardSquare(square, promotion) {
 }
 function renderBoard() {
   const chess = currentChess();
-  const buf = boardMarkup(chess, picked, orientation, selected, options);
+  const buf = boardMarkup(chess, picked, orientation, selected, options,
+    analyze(chess, root, selected, orientation));
   const active = document.activeElement?.dataset.square;
   $("board").innerHTML = buf;
   if (active) focusSquare(active);
@@ -1219,6 +1222,9 @@ function action(a) {
       break;
     case "help":
       $("help-dialog").showModal();
+      break;
+    case "board-analysis":
+      $("analysis-settings").showModal();
       break;
     case "engine":
       $("engine-settings").showModal();

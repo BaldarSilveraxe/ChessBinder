@@ -1,6 +1,6 @@
 import { drawingData } from "./shared/pgn-comments.mjs";
 import { alpha, SHAPES, drawingLayers, CONFIG } from "./shared/renderer.mjs";
-export function boardMarkup(chess, picked, orientation, selected, options) {
+export function boardMarkup(chess, picked, orientation, selected, options, analysis = new Map()) {
   const target = picked
     ? new Set(chess.moves({ square: picked, verbose: true }).map((m) => m.to))
     : new Set();
@@ -17,6 +17,8 @@ export function boardMarkup(chess, picked, orientation, selected, options) {
         (selected.move.from === square || selected.move.to === square)
       )
         cl.push("last");
+      const marker = analysis.get(square);
+      if (marker) cl.push("analysis-" + marker);
       if (square === picked) cl.push("selected");
       if (target.has(square)) cl.push("target");
       buf +=
@@ -27,6 +29,7 @@ export function boardMarkup(chess, picked, orientation, selected, options) {
         '" aria-label="' +
         square +
         (p ? " " + (p.color === "w" ? "White" : "Black") + " " + p.type : "") +
+        (marker ? ", " + { loose: "unprotected", under: "under-defended", over: "potentially overloaded defender" }[marker] : "") +
         '">' +
         (piece
           ? '<svg viewBox="0 0 45 45" aria-hidden="true">' +
