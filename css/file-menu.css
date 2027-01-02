@@ -58,3 +58,34 @@ details .file-panel button:disabled {
   cursor: default;
 }
 .file-panel [hidden] { display: none; }
+
+.file-notice {
+  position: fixed;
+  z-index: 9999;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #142338;
+  color: white;
+  font: 500 14px/1.5 system-ui, sans-serif;
+  padding: 10px 16px;
+  border-radius: 8px;
+  width: max-content;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+dialog.file-error {
+  width: min(420px, 88vw);
+  padding: 20px;
+  border: 1px solid #cedad9;
+  border-radius: 10px;
+  background: white;
+  color: #142338;
+  font: 15px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.file-error details { font-size: 13px; margin-block: 12px; }
+.file-error summary { color: #086c63; cursor: pointer; }
+.file-error button { background: #086c63; color: white; border: 0; border-radius: 5px; padding: 8px 14px; cursor: pointer; }
+@media print { .file-notice, .file-error { display: none !important; } }
