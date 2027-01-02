@@ -89,3 +89,28 @@ dialog.file-error {
 .file-error summary { color: #086c63; cursor: pointer; }
 .file-error button { background: #086c63; color: white; border: 0; border-radius: 5px; padding: 8px 14px; cursor: pointer; }
 @media print { .file-notice, .file-error { display: none !important; } }
+
+#workingFolder[hidden] { display: none; }
+dialog.local-files { max-height: 80vh; overflow: auto; }
+.local-files h2 { font: 600 19px system-ui; margin: 0 0 12px; }
+dialog.local-files button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  margin: 4px 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: 500 14px/1.4 system-ui;
+  color: #142338;
+  background: #eff5f4;
+}
+dialog.local-files button:hover { background: #dcece9; }
+dialog.local-files button:last-child { background: #086c63; color: white; text-align: center; }
+.file-panel .save-destination {
+  display: block;
+  padding: 0 10px 4px;
+  font: 400 12px/1.4 system-ui, sans-serif;
+  color: #536979;
+  overflow-wrap: anywhere;
+}

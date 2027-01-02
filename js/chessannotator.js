@@ -15,26 +15,273 @@
     timer = setTimeout(() => notice.remove(), legacy ? 9e3 : 4e3);
   }
   function fileError(error2) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "file-error";
-    dialog.setAttribute("aria-label", "File error");
+    const dialog2 = document.createElement("dialog");
+    dialog2.className = "file-error";
+    dialog2.setAttribute("aria-label", "File error");
     const message = document.createElement("p");
     message.textContent = error2.message;
-    dialog.append(message);
+    dialog2.append(message);
     if (error2.cause) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
       summary.textContent = "Show details";
       details.append(summary, document.createTextNode(error2.cause.message.slice(0, 1500)));
-      dialog.append(details);
+      dialog2.append(details);
     }
     const close = document.createElement("button");
     close.textContent = "Close";
-    close.onclick = () => dialog.close();
-    dialog.append(close);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
+    close.onclick = () => dialog2.close();
+    dialog2.append(close);
+    dialog2.onclose = () => dialog2.remove();
+    document.body.append(dialog2);
+    dialog2.showModal();
+  }
+
+  // src/local-files.mjs
+  var extensions = {
+    study: [".cbpgn", ".md", ".json"],
+    document: [".cbmd", ".md", ".txt"],
+    pgn: [".pgn", ".txt"]
+  };
+  var labels = { study: "ChessBinder study", document: "ChessBinder document", pgn: "PGN games" };
+  var database;
+  function preferences(change) {
+    database ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open("chessbinder-local-files", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("settings");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return database.then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction("settings", change ? "readwrite" : "readonly");
+      const store = tx.objectStore("settings");
+      const request = store.get("files");
+      let state;
+      request.onsuccess = () => {
+        state = request.result || { recent: [] };
+        if (change) {
+          change(state);
+          store.put(state, "files");
+        }
+      };
+      tx.oncomplete = () => resolve(state);
+      tx.onabort = () => reject(tx.error);
+    }));
+  }
+  async function remember(handle, kind) {
+    try {
+      const { recent } = await preferences();
+      const prior = await Promise.all(recent.map(async (item) => await handle.isSameEntry(item.handle) ? item.id : null));
+      await preferences((state) => {
+        const entry = { handle, kind, id: crypto.randomUUID() };
+        state.recent = [entry, ...state.recent.filter((item) => !prior.includes(item.id))].slice(0, 10);
+      });
+    } catch {
+      notifyFile("File processed, but the browser could not update Open Recent.");
+    }
+  }
+  function dialog(title) {
+    const panel = document.createElement("dialog");
+    panel.className = "file-error local-files";
+    panel.setAttribute("aria-label", title);
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    panel.append(heading);
+    panel.onclose = () => panel.remove();
+    document.body.append(panel);
+    return panel;
+  }
+  function button(panel, text, run) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.onclick = () => attempt(run);
+    panel.append(b);
+    return b;
+  }
+  async function attempt(run) {
+    try {
+      await run();
+    } catch (e) {
+      if (e.name === "AbortError") return;
+      const message = {
+        NotAllowedError: "Access was denied. Choose the file again or save a copy with Save As.",
+        NotFoundError: "The file or folder may have moved. Choose it again or use Save As.",
+        SecurityError: "This browser blocked file access. Use a regular browser window or download a copy."
+      }[e.name];
+      fileError(message ? new Error(message, { cause: e }) : e);
+    }
+  }
+  async function folderSettings() {
+    const { folder } = await preferences();
+    const panel = dialog("Working Folder");
+    const note = document.createElement("p");
+    note.textContent = (folder ? "Current folder: " + folder.name : "No folder selected.") + " File pickers in all three tools will start here when possible. Forgetting a folder leaves files on disk.";
+    panel.append(note);
+    if (window.showDirectoryPicker) {
+      button(panel, folder ? "Change Folder\u2026" : "Select Folder\u2026", async () => {
+        const selected2 = await window.showDirectoryPicker({ mode: "read" });
+        await preferences((state) => {
+          state.folder = selected2;
+        });
+        panel.close();
+        notifyFile("Working folder: " + selected2.name);
+      });
+    }
+    if (folder) button(panel, "Forget Folder", async () => {
+      await preferences((state) => {
+        delete state.folder;
+      });
+      panel.close();
+      notifyFile("Working folder forgotten.");
+    });
+    button(panel, "Close", () => panel.close());
+    panel.showModal();
+  }
+  async function pickerOptions(kind, suggestedName) {
+    const ext = suggestedName ? extensions[kind].slice(0, 1) : extensions[kind];
+    const options2 = { types: [{ description: labels[kind], accept: { "text/plain": ext } }] };
+    if (suggestedName) options2.suggestedName = suggestedName;
+    try {
+      const { folder } = await preferences();
+      if (folder) options2.startIn = folder;
+    } catch {
+    }
+    return options2;
+  }
+  async function unchanged(previous, current) {
+    if (previous.size !== current.size) return false;
+    try {
+      const a = new Uint8Array(await previous.arrayBuffer());
+      const b = new Uint8Array(await current.arrayBuffer());
+      return a.every((byte, i) => byte === b[i]);
+    } catch {
+      return false;
+    }
+  }
+  function localFiles(kind, load) {
+    let target = null, busy = false, generation = 0;
+    const canOpen = !!window.showOpenFilePicker;
+    const canSave = !!window.showSaveFilePicker;
+    const recent = document.getElementById("recentFiles");
+    const folder = document.getElementById("workingFolder");
+    const saveAs = document.getElementById("saveAs");
+    if (saveAs) {
+      saveAs.hidden = !canSave;
+      document.getElementById("downloadCopy").hidden = !canSave;
+      for (const item of [saveAs, document.getElementById("downloadCopy")])
+        item.addEventListener("click", () => {
+          item.closest("details").open = false;
+        });
+    }
+    const destination = document.createElement("span");
+    if (saveAs && canSave) {
+      destination.className = "save-destination";
+      saveAs.previousElementSibling.before(destination);
+    }
+    function setTarget(handle, snapshot2) {
+      target = handle ? { handle, snapshot: snapshot2 } : null;
+      destination.textContent = handle ? "Saving to " + handle.name : "Choose a location on first save";
+    }
+    const forget = () => {
+      setTarget(null);
+      generation++;
+    };
+    forget();
+    function operation(run) {
+      if (busy) return notifyFile("Please wait for the current file operation.");
+      busy = true;
+      recent.setAttribute("aria-busy", "true");
+      return attempt(run).finally(() => {
+        busy = false;
+        recent.removeAttribute("aria-busy");
+      });
+    }
+    async function open(handle, type, append = false) {
+      const file2 = await handle.getFile();
+      if (!await load(file2, type, append)) return;
+      if (kind === type && file2.name.toLowerCase().endsWith(extensions[type][0])) {
+        setTarget(handle, file2);
+      }
+      await remember(handle, type);
+    }
+    recent.hidden = !canOpen;
+    folder.hidden = !window.showDirectoryPicker;
+    folder.onclick = () => {
+      folder.closest("details")?.removeAttribute("open");
+      folder.closest("dialog")?.close();
+      attempt(folderSettings);
+    };
+    recent.onclick = () => {
+      recent.closest("details").open = false;
+      attempt(async () => {
+        const { recent: entries } = await preferences();
+        const panel = dialog("Open Recent");
+        const list = entries.filter((item) => kind === "document" || item.kind !== "document");
+        if (!list.length) panel.append("No recent files for this tool.");
+        for (const item of list) {
+          const imports = item.kind === "pgn" || kind === "document" && item.kind === "study";
+          button(panel, (imports ? "Import " : "Open ") + item.handle.name, () => {
+            panel.close();
+            return operation(async () => {
+              if (await item.handle.requestPermission({ mode: "read" }) !== "granted")
+                throw Error("Read access denied. Open the file again from the File menu.");
+              await open(item.handle, item.kind);
+            });
+          });
+        }
+        if (entries.length) button(panel, "Clear Recent Files", async () => {
+          await preferences((state) => {
+            state.recent = [];
+          });
+          panel.close();
+        });
+        button(panel, "Close", () => panel.close());
+        panel.showModal();
+      });
+    };
+    return {
+      forget,
+      canSave,
+      pick(input, type, append = false) {
+        if (!canOpen) return input.click();
+        return operation(async () => {
+          const [handle] = await window.showOpenFilePicker(await pickerOptions(type));
+          await open(handle, type, append);
+        });
+      },
+      save(name, content, as, saved, output = kind) {
+        return operation(async () => {
+          const revision = generation;
+          const handle = !as && target ? target.handle : await window.showSaveFilePicker(await pickerOptions(output, name));
+          const ext = extensions[output][0];
+          if (!handle.name.toLowerCase().endsWith(ext))
+            throw Error("Choose a filename ending in " + ext + ".");
+          if (await handle.requestPermission({ mode: "readwrite" }) !== "granted")
+            throw Error("Write access denied. Use Save As to choose a different file.");
+          const same = target && await target.handle.isSameEntry(handle);
+          const previous = same ? target.snapshot : await handle.getFile();
+          const stream = await handle.createWritable({ mode: "exclusive" });
+          try {
+            await stream.write(content);
+            if (generation !== revision) throw Error("The active file changed. Save again.");
+            if (!await unchanged(previous, await handle.getFile()))
+              throw Error("The file changed outside ChessBinder. Use Save As with a different name to keep both versions.");
+            await stream.close();
+          } catch (error2) {
+            await stream.abort().catch(() => {
+            });
+            throw error2;
+          }
+          if (generation === revision && saved) {
+            setTarget(handle, new Blob([content]));
+            saved(handle.name, content);
+          }
+          notifyFile("Saved " + handle.name + ".");
+          if (saved) await remember(handle, kind);
+        });
+      }
+    };
   }
 
   // src/file-menu.mjs
@@ -8505,7 +8752,7 @@
     const variation = data.variation ? ` data-variation="${data.variation}"` : "";
     const numbered = diagramToggle(data.number, cfg.numbered, "number");
     const { marks, circles, arrows } = drawingLayers(data, flip);
-    let squares = "", pieces = "", labels = "";
+    let squares = "", pieces = "", labels2 = "";
     for (let r = 0; r < 8; r++)
       for (let f = 0; f < 8; f++) {
         const origR = flip ? 7 - r : r, origF = flip ? 7 - f : f, piece = board[origR][origF], x = cfg.offset + f * cfg.square, y = cfg.offset + r * cfg.square;
@@ -8518,11 +8765,11 @@
     if (coordinates)
       for (let n = 0; n < 8; n++) {
         const file2 = flip ? alpha[7 - n] : alpha[n], rank2 = flip ? n + 1 : 8 - n;
-        labels += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file2}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank2}</text>`;
+        labels2 += `<text x="${cfg.offset + n * cfg.square + cfg.square / 2}" y="${cfg.viewBox - cfg.offset / 2}" text-anchor="middle" dominant-baseline="central">${file2}</text><text x="${cfg.offset / 2}" y="${cfg.offset + n * cfg.square + cfg.square / 2}" text-anchor="middle" dominant-baseline="central">${rank2}</text>`;
       }
     const inset = coordinates ? 0 : cfg.offset - 2;
     const viewSize = cfg.viewBox - 2 * inset;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation2)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels}</g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chess position, ${esc(orientation2)} at bottom" viewBox="${inset} ${inset} ${viewSize} ${viewSize}" width="${viewSize}" height="${viewSize}"><rect width="${cfg.viewBox}" height="${cfg.viewBox}" fill="${cfg.paper}"/><rect x="${cfg.offset - 1}" y="${cfg.offset - 1}" width="${8 * cfg.square + 2}" height="${8 * cfg.square + 2}" fill="none" stroke="${cfg.border}" stroke-width="2"/><metadata>${esc(PIECE_NOTICE)}</metadata>${squares}${marks}${pieces}${arrows}${circles}<g class="board-coordinates" fill="#2a3540" font-family="Arial,Helvetica,sans-serif" font-size="${cfg.coordinateFontSize}" font-weight="600">${labels2}</g></svg>`;
     const caption = data.caption ? `<figcaption>${esc(data.caption)}</figcaption>` : "";
     return `<figure class="diagram" style="width:${limit}px" data-index="${index}" data-numbered="${numbered}"${variation}>${svg}${caption}<div class="diagram-toolbar"><button type="button" class="export-svg" aria-label="Save this chess diagram as SVG">Save SVG</button></div></figure>`;
   }
@@ -9548,11 +9795,11 @@
     const cache2 = /* @__PURE__ */ new WeakMap();
     let results = /* @__PURE__ */ new WeakMap();
     function draw(n) {
-      const button = buttons.get(n.id);
-      if (!button) return;
+      const button2 = buttons.get(n.id);
+      if (!button2) return;
       const result = results.get(n);
       const show = enabled.checked && meets(result, Number(threshold.value));
-      const existing = button.nextElementSibling;
+      const existing = button2.nextElementSibling;
       if (existing?.classList.contains("review-diamond")) {
         if (!show) existing.remove();
         return;
@@ -9563,7 +9810,7 @@
       diamond.setAttribute("role", "img");
       diamond.setAttribute("aria-label", "Position worth reviewing");
       diamond.textContent = "\u25C7";
-      button.after(diamond);
+      button2.after(diamond);
     }
     function stop() {
       job?.stop();
@@ -9841,7 +10088,7 @@
     return Number.isNaN(date.valueOf()) ? stamp : date.toLocaleString();
   }
   function showBackups(store, restore2) {
-    const dialog = document.getElementById("backup-manager");
+    const dialog2 = document.getElementById("backup-manager");
     const list = document.getElementById("backup-list");
     const summary = document.getElementById("backup-summary");
     const warning = document.getElementById("backup-warning");
@@ -9858,7 +10105,7 @@
         return;
       }
       for (const item of items) {
-        let button = function(name, fn) {
+        let button2 = function(name, fn) {
           const b = document.createElement("button");
           b.type = "button";
           b.textContent = name;
@@ -9875,7 +10122,7 @@
         };
         const row = document.createElement("li"), title = document.createElement("strong"), actions = document.createElement("div");
         title.textContent = timestamp(item.key) + " \xB7 " + size(item.bytes) + (item.protected ? " \xB7 Protected" : "");
-        button(
+        button2(
           "Download",
           () => downloadFile(
             store.readBackup(item),
@@ -9883,15 +10130,15 @@
             "application/json"
           )
         );
-        button("Restore", () => {
+        button2("Restore", () => {
           if (!confirm(
             "Replace the open collection with this backup? This can be undone. Save a copy first if needed."
           ))
             return;
           restore2(store.readBackup(item));
-          dialog.close();
+          dialog2.close();
         });
-        const remove = button("Delete", () => {
+        const remove = button2("Delete", () => {
           if (!confirm(
             "Permanently delete this recovery backup from this browser? Download a copy first if needed."
           ))
@@ -9907,7 +10154,7 @@
     warning.textContent = "";
     list.replaceChildren();
     summary.textContent = "";
-    dialog.showModal();
+    dialog2.showModal();
     try {
       refresh();
     } catch (e) {
@@ -10202,7 +10449,7 @@
 
   // src/ui.mjs
   if (window === window.top)
-    document.querySelectorAll('[data-action^="send-"]').forEach((button) => button.remove());
+    document.querySelectorAll('[data-action^="send-"]').forEach((button2) => button2.remove());
   var $ = (id) => document.getElementById(id);
   var review = createReview($);
   var games = [];
@@ -10286,14 +10533,14 @@
   var previewValid = false;
   var autosave = new AutosaveStore({ onChange: showAutosave });
   function showAutosave(state) {
-    const el = $("autosave-status"), labels = {
+    const el = $("autosave-status"), labels2 = {
       initial: "Starting\u2026",
       saved: "Autosaved",
       unsaved: "Unsaved changes",
       failed: "Autosave failed",
       recovery: "Recovery required"
     };
-    el.textContent = labels[state.mode] || "Unsaved changes";
+    el.textContent = labels2[state.mode] || "Unsaved changes";
     el.dataset.state = state.mode;
     el.title = state.reason || (state.savedAt ? "Saved in browser at " + new Date(state.savedAt).toLocaleTimeString() : "Browser autosave");
     $("retry-autosave").hidden = state.mode !== "failed";
@@ -10401,6 +10648,7 @@
     diagramNode = null;
   }
   function restore(data, restored = validateCollection(data)) {
+    files.forget();
     games = restored.games;
     activateGame(restored.activeGame);
     if (games.length === 1) pgnScope = "current";
@@ -10441,6 +10689,7 @@
     status(message);
   }
   function replaceGames(parsed, name) {
+    files.forget();
     games = parsed.map((p) => gameState(p));
     pgnScope = "current";
     filename = name || "game";
@@ -10487,12 +10736,12 @@
     const choices = $("promotion-choices");
     choices.replaceChildren();
     for (const [piece, name] of Object.entries(promotions)) {
-      const button = document.createElement("button");
-      button.dataset.piece = piece;
+      const button2 = document.createElement("button");
+      button2.dataset.piece = piece;
       const artwork = SHAPES[color === "w" ? piece.toUpperCase() : piece];
-      button.innerHTML = '<svg viewBox="0 0 45 45" aria-hidden="true">' + artwork + "</svg>" + name + " (" + piece.toUpperCase() + ")";
-      button.onclick = () => promotionDialog.close(piece);
-      choices.append(button);
+      button2.innerHTML = '<svg viewBox="0 0 45 45" aria-hidden="true">' + artwork + "</svg>" + name + " (" + piece.toUpperCase() + ")";
+      button2.onclick = () => promotionDialog.close(piece);
+      choices.append(button2);
     }
     promotionDialog.returnValue = "";
     promotionDialog.onclose = () => {
@@ -10746,8 +10995,8 @@
     select.value = String(activeGame);
     $("previous-game").disabled = activeGame === 0;
     $("next-game").disabled = activeGame === games.length - 1;
-    for (const button of document.querySelectorAll('[data-action="remove-game"]'))
-      button.disabled = !multiple;
+    for (const button2 of document.querySelectorAll('[data-action="remove-game"]'))
+      button2.disabled = !multiple;
     for (const el of document.querySelectorAll("[data-multi-only]"))
       el.hidden = !multiple;
     for (const el of document.querySelectorAll("[data-current-label]"))
@@ -10833,6 +11082,8 @@
   }
   function download(body, ext, type = "text/plain", scope = "current") {
     const name = (scope === "project" ? safeFilename(filename) : exportBase(scope === "all")) + ext;
+    if (files.canSave && scope !== "project")
+      return files.save(name, body, true, null, ext === ".cbmd" ? "document" : "pgn");
     downloadFile(body, name, type);
     notifyFile("Download started: " + name);
   }
@@ -10842,14 +11093,14 @@
   }
   var fenFeedbackTimer;
   async function copyFen() {
-    const button = $("copy-fen");
+    const button2 = $("copy-fen");
     clearTimeout(fenFeedbackTimer);
-    button.textContent = "Copy FEN";
+    button2.textContent = "Copy FEN";
     await copy(selected.fen, "FEN");
     clearTimeout(fenFeedbackTimer);
-    button.textContent = "Copied \u2713";
+    button2.textContent = "Copied \u2713";
     fenFeedbackTimer = setTimeout(() => {
-      button.textContent = "Copy FEN";
+      button2.textContent = "Copy FEN";
     }, 1500);
   }
   function confirmReplace() {
@@ -10917,7 +11168,7 @@
         switchGame(activeGame + 1);
         break;
       case "append-pgn":
-        $("append-file").click();
+        files.pick($("append-file"), "pgn", true);
         break;
       case "demo":
         if (!confirmReplace()) return;
@@ -10936,7 +11187,7 @@
       case "open":
       case "import-pgn":
         $("file").accept = a === "open" ? studyFiles : pgnFiles;
-        $("file").click();
+        files.pick($("file"), a === "open" ? "study" : "pgn");
         break;
       case "paste-pgn":
         $("paste-text").value = "";
@@ -11117,7 +11368,17 @@
       case "save-md":
         download(markdown2(), ".cbmd", "text/markdown");
         break;
+      case "save-as":
       case "save-project":
+        if (files.canSave) {
+          return files.save(safeFilename(filename) + ".cbpgn", projectMarkdown2(), a === "save-as", (name) => {
+            filename = safeFilename(name);
+            $("docname").textContent = filename;
+            queueAutosave();
+          });
+        }
+      // Older browsers still save by downloading a copy.
+      case "download-copy":
         download(projectMarkdown2(), ".cbpgn", "text/plain", "project");
         break;
       case "save-pdf":
@@ -11293,17 +11554,27 @@
     syncCommentSpellcheck();
     queueAutosave();
   });
+  var files = localFiles("study", openLocalStudy);
+  $("saveAs").onclick = () => guarded(() => action("save-as"));
+  $("downloadCopy").onclick = () => guarded(() => action("download-copy"));
   $("file").accept = studyFiles;
-  $("file").addEventListener("change", async () => {
-    let f = $("file").files[0];
-    $("file").value = "";
-    if (!f) return;
-    try {
-      const kind = $("file").accept === studyFiles ? "study" : "pgn";
-      const { text, legacy } = await readFile(f);
-      const opened = loadGames(text, f.name, kind);
-      flushPending();
-      if (!confirmReplace()) return;
+  for (const input of [$("file"), $("append-file")]) {
+    input.onchange = () => {
+      const f = input.files[0];
+      input.value = "";
+      if (f) openLocalStudy(f, input.accept === studyFiles ? "study" : "pgn", input.id === "append-file").catch(fileError);
+    };
+  }
+  async function openLocalStudy(f, kind, append) {
+    const { text, legacy } = await readFile(f);
+    const opened = loadGames(text, f.name, kind);
+    flushPending();
+    if (append) {
+      checkAppend(opened.games.length);
+      beginChange(null);
+      appendGames(opened.games);
+    } else {
+      if (!confirmReplace()) return false;
       const saved = historyEntry(null);
       if (opened.data) {
         restore(opened.data, opened);
@@ -11311,31 +11582,12 @@
       } else replaceGames(opened.games, safeFilename(f.name));
       pushHistory(undo, saved);
       redo = [];
-      const message = (opened.data ? "Opened " : "Imported ") + f.name + ".";
-      changed(message);
-      notifyFile(message, legacy);
-    } catch (e) {
-      fileError(e);
     }
-  });
-  $("append-file").addEventListener("change", async () => {
-    const f = $("append-file").files[0];
-    $("append-file").value = "";
-    if (!f) return;
-    try {
-      const { text, legacy } = await readFile(f);
-      const { games: parsed } = loadGames(text, f.name, "pgn");
-      checkAppend(parsed.length);
-      flushPending();
-      beginChange(null);
-      appendGames(parsed);
-      const message = "Appended " + f.name + " to your study.";
-      changed(message);
-      notifyFile(message, legacy);
-    } catch (e) {
-      fileError(e);
-    }
-  });
+    const message = (append ? "Appended " : opened.data ? "Opened " : "Imported ") + f.name + ".";
+    changed(message);
+    notifyFile(message, legacy);
+    return true;
+  }
   $("game-select").addEventListener(
     "change",
     () => guarded(() => switchGame(Number($("game-select").value)))
@@ -11366,7 +11618,7 @@
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      guarded(() => action("save-project"));
+      if (!e.repeat) guarded(() => action(e.shiftKey ? "save-as" : "save-project"));
       return;
     }
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.(".right"))

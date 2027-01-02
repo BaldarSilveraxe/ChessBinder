@@ -22,12 +22,15 @@
             <button type="button" data-action="new">New Study</button>
             <span class="file-group">Open</span>
             <button type="button" data-action="open" data-ext=".cbpgn">Open Study</button>
+            <button id="recentFiles" type="button" hidden>Open Recent…</button>
             <span class="file-group">Import</span>
             <button type="button" data-action="import-pgn" data-ext=".pgn">Import PGN</button>
             <button type="button" data-action="paste-pgn">Paste PGN</button>
             <button type="button" data-action="append-pgn" data-ext=".pgn">Append PGN</button>
             <span class="file-group">Save</span>
             <button type="button" data-action="save-project" data-project-label="Save Study" title="Save all games, annotations, diagrams and continuations" data-ext=".cbpgn">Save Study</button>
+            <button type="button" id="saveAs" hidden data-ext=".cbpgn">Save As…</button>
+            <button type="button" id="downloadCopy" hidden data-ext=".cbpgn">Download Copy</button>
             <span class="file-group">Export</span>
             <button type="button" data-action="save-md" data-current-label="ChessBinder Markdown" data-ext=".cbmd">ChessBinder Markdown</button>
             <button type="button" data-action="save-pgn" data-current-label="Annotated PGN" data-ext=".pgn">Annotated PGN</button>
@@ -69,6 +72,7 @@
         <details>
           <summary>Options</summary>
           <div class="menu">
+            <button type="button" id="workingFolder" hidden>Working Folder…</button>
             <label
               ><input type="checkbox" id="figurine" checked /> Figurine
               notation</label
@@ -303,7 +307,7 @@
                   <button type="button" data-action="save-pdf" data-current-label="Print / PDF" data-ext=".pdf">Print / PDF</button>
                 </div>
               </details>
-              <button class="save-study" data-action="save-project" title="Download the entire study (.cbpgn)">Save Study</button>
+              <button class="save-study" data-action="save-project" title="Save the entire study (.cbpgn)">Save Study</button>
             </div>
           </div>
           <div class="output-tabs" role="tablist" aria-label="Output format">
@@ -566,6 +570,7 @@
         suggestions for the before- and after-move comments.
         Use the comment tabs to switch between the two independent comments.
         To edit an existing diagram, click its FEN marker in the move tree.
+        On supported browsers, Options → Working Folder sets the starting folder. File → Open Recent lists compatible files. Save updates the active file. Save As (Ctrl/⌘+Shift+S) changes the destination. Download Copy leaves it unchanged. Other browsers use downloads.
         Choose File → Save Study (.cbpgn) or press Ctrl/⌘+S to preserve the entire collection,
         all diagram markers and each game's editing position.
         Export PGN for the current game or all games. Choose File → ChessBinder Markdown (.cbmd) for an editable lesson

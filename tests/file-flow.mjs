@@ -12,6 +12,10 @@ export async function testFiles(browser, origin) {
       viewport: { width: 1366, height: 768 },
     });
     page.setDefaultTimeout(15000);
+    // Keep coverage of the download and file-input fallback in Chromium.
+    await page.addInitScript(() => {
+      window.showOpenFilePicker = window.showSaveFilePicker = window.showDirectoryPicker = undefined;
+    });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("dialog", (d) =>
