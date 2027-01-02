@@ -8219,7 +8219,7 @@
   // package.json
   var package_default = {
     name: "chessbinder",
-    version: "1.6.2",
+    version: "1.6.3",
     private: true,
     type: "module",
     scripts: {
@@ -9724,8 +9724,8 @@
         await request("isready", "readyok");
       },
       // A hint runs in its own worker. Never change MultiPV on a review worker.
-      async candidates(fen, count) {
-        const depth = 12;
+      async candidates(fen, count, played) {
+        const depth = 18;
         const lines = /* @__PURE__ */ new Map();
         worker.postMessage("setoption name MultiPV value " + count);
         await request("isready", "readyok");
@@ -9739,10 +9739,19 @@
           if (rank2 && score && move)
             lines.set(rank2, { move: move[1], [score[1]]: Number(score[2]) });
         });
-        return Array.from({ length: count }, (_, i) => {
+        const results = Array.from({ length: count }, (_, i) => {
           if (!lines.has(i + 1)) throw Error("Incomplete hint search");
           return lines.get(i + 1);
         });
+        if (!results.some((line) => line.move === played)) {
+          worker.postMessage("setoption name MultiPV value 1");
+          await request("isready", "readyok");
+          worker.postMessage("position fen " + fen);
+          const score = await request("go depth " + depth + " searchmoves " + played, "bestmove");
+          if (score.bestMove !== played) throw Error("Missing played move score");
+          results.push({ ...score, move: played });
+        }
+        return results;
       },
       async score(fen, depth) {
         const board = new Chess(fen);
@@ -10049,7 +10058,7 @@
     const best = candidates[0];
     const types = [];
     for (const score of candidates) {
-      const close = best.mate !== void 0 ? score.mate === best.mate : score.cp !== void 0 && Math.abs(best.cp - score.cp) < 50;
+      const close = best.mate !== void 0 ? score.mate === best.mate : score.cp !== void 0 && Math.abs(best.cp - score.cp) <= 30;
       if (!close) continue;
       const move = moves.find((m) => m.from + m.to + (m.promotion || "") === score.move);
       if (!move) throw Error("Unexpected engine move");
@@ -10060,8 +10069,17 @@
     return types.length === 2 && random() < 0.5 ? types.reverse() : types;
   }
   function alternatives(lines, played) {
-    const excluded = played.from + played.to + (played.promotion || "");
-    return lines.filter((line) => line.move !== excluded).slice(0, 5);
+    const baseline = lines.find((line) => line.move === played);
+    if (!baseline) throw Error("Missing played move score");
+    return lines.filter((line) => {
+      if (line === baseline) return false;
+      if (baseline.mate === void 0 && line.mate === void 0)
+        return line.cp - baseline.cp >= 20;
+      if (baseline.mate === void 0) return line.mate > 0;
+      if (line.mate === void 0) return baseline.mate < 0;
+      if (Math.sign(line.mate) !== Math.sign(baseline.mate)) return line.mate > 0;
+      return line.mate < baseline.mate;
+    }).slice(0, 5);
   }
   function hintControl(trigger, button2, message, context, choose2) {
     const retries = /* @__PURE__ */ new WeakMap();
@@ -10112,9 +10130,19 @@
       try {
         job = search = stockfish();
         await job.start();
-        const lines = await job.candidates(node3.fen, Math.min(6, moves.length));
+        const { from, to, promotion } = played.move;
+        const uci = from + to + (promotion || "");
+        const lines = await job.candidates(node3.fen, Math.min(6, moves.length), uci);
         if (job !== search) return;
-        const types = hintTypes(moves, alternatives(lines, played.move));
+        const choices = alternatives(lines, uci);
+        if (!choices.length) {
+          button2.textContent = "No clear improvement";
+          button2.title = "No clear improvement found at depth 18. Click to dismiss.";
+          button2.setAttribute("aria-label", button2.title);
+          message.textContent = "No clear improvement found at depth 18.";
+          return;
+        }
+        const types = hintTypes(moves, choices);
         retries.set(played, types);
         show(types, chess.turn());
       } catch {

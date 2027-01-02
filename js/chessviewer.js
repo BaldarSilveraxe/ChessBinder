@@ -8186,7 +8186,7 @@
   // package.json
   var package_default = {
     name: "chessbinder",
-    version: "1.6.2",
+    version: "1.6.3",
     private: true,
     type: "module",
     scripts: {
@@ -9204,8 +9204,8 @@
         await request("isready", "readyok");
       },
       // A hint runs in its own worker. Never change MultiPV on a review worker.
-      async candidates(fen, count) {
-        const depth = 12;
+      async candidates(fen, count, played) {
+        const depth = 18;
         const lines = /* @__PURE__ */ new Map();
         worker.postMessage("setoption name MultiPV value " + count);
         await request("isready", "readyok");
@@ -9219,10 +9219,19 @@
           if (rank2 && score && move)
             lines.set(rank2, { move: move[1], [score[1]]: Number(score[2]) });
         });
-        return Array.from({ length: count }, (_, i) => {
+        const results = Array.from({ length: count }, (_, i) => {
           if (!lines.has(i + 1)) throw Error("Incomplete hint search");
           return lines.get(i + 1);
         });
+        if (!results.some((line) => line.move === played)) {
+          worker.postMessage("setoption name MultiPV value 1");
+          await request("isready", "readyok");
+          worker.postMessage("position fen " + fen);
+          const score = await request("go depth " + depth + " searchmoves " + played, "bestmove");
+          if (score.bestMove !== played) throw Error("Missing played move score");
+          results.push({ ...score, move: played });
+        }
+        return results;
       },
       async score(fen, depth) {
         const board = new Chess(fen);

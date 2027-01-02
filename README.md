@@ -117,7 +117,7 @@ In ChessAnnotator, enable **Options → Engine → Show critical move indicators
 
 Click **Hint ↩** to step back one move within the same line and see one or two piece types. The caption names the move to reconsider. That exact move is excluded, but the same piece may have a good alternative. Click the clue to hide it or cancel the search. This leaves you at the earlier position. Navigating also clears the clue.
 
-The hint search runs locally on demand. It examines up to five moves at depth 12. The hint includes the best move’s piece type and the highest-ranked different type less than half a pawn behind, if available. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
+The hint search runs locally on demand. Stockfish searches at depth 18. Each suggested move must improve on the played move by at least 0.20 pawns and be within 0.30 pawns of the best move. If the played move falls outside the top six, Stockfish scores it separately. You may see “No clear improvement” if the hint search disagrees with the review. The hint shows up to two distinct piece types. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
 
 When the best score is a forced mate for either side, only lines with the same signed mate distance qualify. Castling shows a king and promotion shows a pawn. With one legal move the button says **One move**. Finished positions disable Hint. Hints never change the game or its exports.
 

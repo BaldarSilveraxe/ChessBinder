@@ -12,7 +12,7 @@ export function hintTypes(moves, candidates, random = Math.random) {
   for (const score of candidates) {
     const close = best.mate !== undefined
       ? score.mate === best.mate
-      : score.cp !== undefined && Math.abs(best.cp - score.cp) < 50;
+      : score.cp !== undefined && Math.abs(best.cp - score.cp) <= 30;
     if (!close) continue;
     const move = moves.find(m => m.from + m.to + (m.promotion || "") === score.move);
     if (!move) throw Error("Unexpected engine move");
@@ -24,8 +24,18 @@ export function hintTypes(moves, candidates, random = Math.random) {
 }
 
 export function alternatives(lines, played) {
-  const excluded = played.from + played.to + (played.promotion || "");
-  return lines.filter(line => line.move !== excluded).slice(0, 5);
+  const baseline = lines.find(line => line.move === played);
+  if (!baseline) throw Error("Missing played move score");
+  return lines.filter(line => {
+    if (line === baseline) return false;
+    if (baseline.mate === undefined && line.mate === undefined)
+      return line.cp - baseline.cp >= 20;
+    // Prefer forcing mate, escaping mate, or improving the mate distance.
+    if (baseline.mate === undefined) return line.mate > 0;
+    if (line.mate === undefined) return baseline.mate < 0;
+    if (Math.sign(line.mate) !== Math.sign(baseline.mate)) return line.mate > 0;
+    return line.mate < baseline.mate;
+  }).slice(0, 5);
 }
 
 export function hintControl(trigger, button, message, context, choose) {
@@ -78,9 +88,19 @@ export function hintControl(trigger, button, message, context, choose) {
       job = search = stockfish();
       await job.start();
       // Ask for an extra line so removing the played move still leaves up to five.
-      const lines = await job.candidates(node.fen, Math.min(6, moves.length));
+      const { from, to, promotion } = played.move;
+      const uci = from + to + (promotion || "");
+      const lines = await job.candidates(node.fen, Math.min(6, moves.length), uci);
       if (job !== search) return;
-      const types = hintTypes(moves, alternatives(lines, played.move));
+      const choices = alternatives(lines, uci);
+      if (!choices.length) {
+        button.textContent = "No clear improvement";
+        button.title = "No clear improvement found at depth 18. Click to dismiss.";
+        button.setAttribute("aria-label", button.title);
+        message.textContent = "No clear improvement found at depth 18.";
+        return;
+      }
+      const types = hintTypes(moves, choices);
       retries.set(played, types);
       show(types, chess.turn());
     } catch {

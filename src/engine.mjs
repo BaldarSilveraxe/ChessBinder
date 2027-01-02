@@ -136,8 +136,8 @@ export function stockfish() {
       await request("isready", "readyok");
     },
     // A hint runs in its own worker. Never change MultiPV on a review worker.
-    async candidates(fen, count) {
-      const depth = 12;
+    async candidates(fen, count, played) {
+      const depth = 18;
       const lines = new Map();
       worker.postMessage("setoption name MultiPV value " + count);
       await request("isready", "readyok");
@@ -151,10 +151,20 @@ export function stockfish() {
         if (rank && score && move)
           lines.set(rank, { move: move[1], [score[1]]: Number(score[2]) });
       });
-      return Array.from({ length: count }, (_, i) => {
+      const results = Array.from({ length: count }, (_, i) => {
         if (!lines.has(i + 1)) throw Error("Incomplete hint search");
         return lines.get(i + 1);
       });
+      // Score a lower-ranked played move at the same depth and from the same side.
+      if (!results.some(line => line.move === played)) {
+        worker.postMessage("setoption name MultiPV value 1");
+        await request("isready", "readyok");
+        worker.postMessage("position fen " + fen);
+        const score = await request("go depth " + depth + " searchmoves " + played, "bestmove");
+        if (score.bestMove !== played) throw Error("Missing played move score");
+        results.push({ ...score, move: played });
+      }
+      return results;
     },
     async score(fen, depth) {
       const board = new Chess(fen);

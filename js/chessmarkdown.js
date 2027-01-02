@@ -8110,7 +8110,7 @@
   // package.json
   var package_default = {
     name: "chessbinder",
-    version: "1.6.2",
+    version: "1.6.3",
     private: true,
     type: "module",
     scripts: {
