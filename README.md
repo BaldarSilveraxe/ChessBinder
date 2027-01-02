@@ -113,7 +113,7 @@ Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw an
 
 ## Board analysis
 
-In ChessAnnotator, choose **Options → Board Analysis**. Enable any combination for White and Black. **Clear All** turns off all six rings. These controls work without Stockfish.
+In ChessAnnotator, choose **Options → Board Analysis**. Enable any combination for White and Black. Yellow rings skip pawns by default. Select **Include pawns in unprotected pieces** to show them for each side with Unprotected pieces enabled. Pawns always count as attackers and defenders and remain eligible for orange and red rings. **Clear All** resets all seven checkboxes. These controls work without Stockfish.
 
 | Ring | What to check |
 | --- | --- |

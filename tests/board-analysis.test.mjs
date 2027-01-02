@@ -33,6 +33,24 @@ for (const side of ["w", "b"]) {
 }
 test("Pawns are targets and a king counts as a defender", () => {
   const chess = new Chess("7k/8/8/8/8/8/PP1P4/K7 w - - 0 1");
-  const marks = analyzeBoard(chess, new Set(["w-loose"]));
+  assert.equal(analyzeBoard(chess, new Set(["w-loose"])).size, 0);
+  const marks = analyzeBoard(chess, new Set(["w-loose", "loose-pawns"]));
   assert.deepEqual([...marks], [["d2", "loose"]]);
+});
+test("The pawn option respects side selection and leaves orange rings unchanged", () => {
+  const chess = new Chess("7k/8/8/4p3/3P4/8/8/K7 w - - 0 1");
+  for (const [side, square] of [["w", "d4"], ["b", "e5"]]) {
+    const flags = new Set([side + "-loose"]);
+    assert.equal(analyzeBoard(chess, flags).size, 0);
+    flags.add("loose-pawns");
+    assert.deepEqual([...analyzeBoard(chess, flags)], [[square, "loose"]]);
+    flags.add(side + "-under");
+    assert.equal(analyzeBoard(chess, flags).get(square), "under");
+    flags.delete("loose-pawns");
+    assert.equal(analyzeBoard(chess, flags).get(square), "under");
+  }
+});
+test("A pawn can still be a potentially overloaded defender", () => {
+  const chess = new Chess("2r1r2k/8/8/8/2N1N3/3P4/8/K7 w - - 0 1");
+  assert.equal(analyzeBoard(chess, new Set(["w-over"])).get("d3"), "over");
 });
