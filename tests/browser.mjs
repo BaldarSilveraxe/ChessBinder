@@ -669,6 +669,24 @@ try {
     assert.equal(await a.locator("#analysis-settings input:checked").count(), 0);
     assert.equal(await a.locator('#board [class*="analysis-"]').count(), 0);
     await a.locator("#analysis-settings .primary").click();
+    const hint = a.locator("#hint");
+    await load('[SetUp "1"]\n[FEN "7k/8/5K2/8/8/8/8/7R b - - 0 1"]\n\n*');
+    await hint.click();
+    assert.equal(await hint.innerText(), "One move");
+    const beforeHint = await load("1. d4 d5 (1... Nf6) *");
+    await a.locator("#tree button.move").filter({ hasText: "f6" }).first().click();
+    await hint.click();
+    await hint.locator("svg").first().waitFor({ timeout: 60000 });
+    assert([1, 2].includes(await hint.locator("svg").count()));
+    assert.match(await hint.getAttribute("aria-label"), /^Hint: (pawn|knight|bishop|rook|queen|king)( or (pawn|knight|bishop|rook|queen|king))?\. Click to hide\.$/);
+    assert(await a.locator("#bar").isHidden());
+    assert.equal(await a.locator("#output-text").textContent(), beforeHint);
+    await hint.click();
+    assert.equal(await hint.innerText(), "Hint");
+    await action("prev");
+    await hint.click();
+    await action("first");
+    assert.equal(await hint.innerText(), "Hint");
     // Use the actual single-threaded engine in both hosted and file: modes.
     const original = await load("1. f3 e5 2. g4 Qh4# 0-1");
     await optionsMenu.click();
@@ -686,6 +704,7 @@ try {
     const badge = a.locator("#bar-symbol .nag");
     assert.match(await badge.getAttribute("aria-label"), /Drawish/);
     await action("last");
+    assert(await hint.isDisabled());
     await a.locator("#bar:not([aria-busy])").waitFor({ timeout: 45000 });
     assert.match(await badge.getAttribute("aria-label"), /Black.*decisive/);
     await action("engine");

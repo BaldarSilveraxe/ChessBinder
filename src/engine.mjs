@@ -96,7 +96,7 @@ export function stockfish() {
   const worker = createWorker();
   let cancel,
     closed = false;
-  function request(command, done) {
+  function request(command, done, onInfo) {
     return new Promise((resolve, reject) => {
       if (closed) return reject(Error("Stopped"));
       let score;
@@ -115,6 +115,7 @@ export function stockfish() {
       worker.onerror = () => finish(null);
       worker.onmessage = ({ data }) => {
         const line = String(data);
+        if (line.startsWith("info ")) onInfo?.(line);
         const m = line.match(/\bscore (cp|mate) (-?\d+)/);
         if (m && !/upperbound|lowerbound/.test(line))
           score = { [m[1]]: Number(m[2]) };
@@ -133,6 +134,27 @@ export function stockfish() {
     async start() {
       await request("uci", "uciok");
       await request("isready", "readyok");
+    },
+    // A hint runs in its own worker. Never change MultiPV on a review worker.
+    async candidates(fen, count) {
+      const depth = 12;
+      const lines = new Map();
+      worker.postMessage("setoption name MultiPV value " + count);
+      await request("isready", "readyok");
+      worker.postMessage("position fen " + fen);
+      await request("go depth " + depth, "bestmove", line => {
+        if (/upperbound|lowerbound/.test(line)) return;
+        if (Number(line.match(/\bdepth (\d+)/)?.[1]) !== depth) return;
+        const rank = Number(line.match(/\bmultipv (\d+)/)?.[1]);
+        const score = line.match(/\bscore (cp|mate) (-?\d+)/);
+        const move = line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)\b/);
+        if (rank && score && move)
+          lines.set(rank, { move: move[1], [score[1]]: Number(score[2]) });
+      });
+      return Array.from({ length: count }, (_, i) => {
+        if (!lines.has(i + 1)) throw Error("Incomplete hint search");
+        return lines.get(i + 1);
+      });
     },
     async score(fen, depth) {
       const board = new Chess(fen);

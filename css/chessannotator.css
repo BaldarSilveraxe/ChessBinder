@@ -1303,3 +1303,25 @@ dialog pre {
   inset: 4%;
   pointer-events: none;
 }
+
+.nav #hint {
+  flex: 0 0 78px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 3px;
+  font: 600 12px/1 system-ui, sans-serif;
+}
+.nav #hint[aria-pressed="true"] {
+  background: #e2efe9;
+  color: #142338;
+}
+#hint svg { width: 22px; height: 22px; pointer-events: none; }
+#hint-message {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

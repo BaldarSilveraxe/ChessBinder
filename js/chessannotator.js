@@ -9661,7 +9661,7 @@
   function stockfish() {
     const worker = createWorker();
     let cancel, closed = false;
-    function request(command, done) {
+    function request(command, done, onInfo) {
       return new Promise((resolve, reject) => {
         if (closed) return reject(Error("Stopped"));
         let score;
@@ -9680,6 +9680,7 @@
         worker.onerror = () => finish(null);
         worker.onmessage = ({ data }) => {
           const line = String(data);
+          if (line.startsWith("info ")) onInfo?.(line);
           const m = line.match(/\bscore (cp|mate) (-?\d+)/);
           if (m && !/upperbound|lowerbound/.test(line))
             score = { [m[1]]: Number(m[2]) };
@@ -9698,6 +9699,27 @@
       async start() {
         await request("uci", "uciok");
         await request("isready", "readyok");
+      },
+      // A hint runs in its own worker. Never change MultiPV on a review worker.
+      async candidates(fen, count) {
+        const depth = 12;
+        const lines = /* @__PURE__ */ new Map();
+        worker.postMessage("setoption name MultiPV value " + count);
+        await request("isready", "readyok");
+        worker.postMessage("position fen " + fen);
+        await request("go depth " + depth, "bestmove", (line) => {
+          if (/upperbound|lowerbound/.test(line)) return;
+          if (Number(line.match(/\bdepth (\d+)/)?.[1]) !== depth) return;
+          const rank2 = Number(line.match(/\bmultipv (\d+)/)?.[1]);
+          const score = line.match(/\bscore (cp|mate) (-?\d+)/);
+          const move = line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)\b/);
+          if (rank2 && score && move)
+            lines.set(rank2, { move: move[1], [score[1]]: Number(score[2]) });
+        });
+        return Array.from({ length: count }, (_, i) => {
+          if (!lines.has(i + 1)) throw Error("Incomplete hint search");
+          return lines.get(i + 1);
+        });
       },
       async score(fen, depth) {
         const board = new Chess(fen);
@@ -9994,6 +10016,95 @@
       siblings = true;
     }
     return b;
+  }
+
+  // src/hint.mjs
+  var names = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+  function hintTypes(moves, candidates, random = Math.random) {
+    const best = candidates[0];
+    const types = [];
+    for (const score of candidates) {
+      const close = best.mate !== void 0 ? score.mate === best.mate : score.cp !== void 0 && Math.abs(best.cp - score.cp) < 50;
+      if (!close) continue;
+      const move = moves.find((m) => m.from + m.to + (m.promotion || "") === score.move);
+      if (!move) throw Error("Unexpected engine move");
+      if (!types.includes(move.piece)) types.push(move.piece);
+      if (types.length === 2) break;
+    }
+    if (!types.length) throw Error("No candidates");
+    return types.length === 2 && random() < 0.5 ? types.reverse() : types;
+  }
+  function hintControl(button2, message) {
+    const cache2 = /* @__PURE__ */ new WeakMap();
+    let position, search;
+    function clear() {
+      search?.stop();
+      search = null;
+      button2.textContent = "Hint";
+      button2.title = "Suggest a piece type";
+      button2.setAttribute("aria-label", "Hint");
+      button2.setAttribute("aria-pressed", "false");
+      message.textContent = "";
+    }
+    function show(types, side) {
+      const label = types.map((t) => names[t]).join(" or ");
+      button2.innerHTML = types.map((t) => {
+        const piece = side === "w" ? t.toUpperCase() : t;
+        return '<svg viewBox="0 0 45 45" aria-hidden="true">' + SHAPES[piece] + "</svg>";
+      }).join(" or ");
+      button2.title = "Hint: " + label + ". Click to hide.";
+      button2.setAttribute("aria-label", button2.title);
+      message.textContent = "Hint: " + label;
+    }
+    button2.onclick = async () => {
+      if (button2.getAttribute("aria-pressed") === "true") return clear();
+      const node3 = position;
+      const chess = new Chess(node3.fen);
+      const moves = chess.moves({ verbose: true });
+      button2.setAttribute("aria-pressed", "true");
+      if (moves.length === 1) {
+        button2.textContent = "One move";
+        button2.title = "Only one legal move. Click to hide.";
+        button2.setAttribute("aria-label", button2.title);
+        message.textContent = "Only one legal move.";
+        return;
+      }
+      if (cache2.has(node3)) return show(cache2.get(node3), chess.turn());
+      button2.textContent = "Thinking\u2026";
+      button2.title = "Cancel hint";
+      button2.setAttribute("aria-label", button2.title);
+      message.textContent = "Finding a hint\u2026";
+      let job;
+      try {
+        job = search = stockfish();
+        await job.start();
+        const lines = await job.candidates(node3.fen, Math.min(5, moves.length));
+        if (job !== search) return;
+        const types = hintTypes(moves, lines);
+        cache2.set(node3, types);
+        show(types, chess.turn());
+      } catch {
+        if (job !== search && job) return;
+        button2.textContent = "Unavailable";
+        button2.title = "Hint unavailable. Click to dismiss.";
+        button2.setAttribute("aria-label", button2.title);
+        message.textContent = "Hint unavailable.";
+      } finally {
+        if (job && job === search) {
+          job.stop();
+          search = null;
+        }
+      }
+    };
+    window.addEventListener("pagehide", clear);
+    return (node3) => {
+      if (node3 === position) return;
+      clear();
+      position = node3;
+      const chess = new Chess(node3.fen);
+      button2.disabled = chess.isGameOver();
+      if (button2.disabled) button2.title = "No hint for a finished position";
+    };
   }
 
   // src/board-analysis.mjs
@@ -10618,6 +10729,7 @@
     document.querySelectorAll('[data-action^="send-"]').forEach((button2) => button2.remove());
   var $ = (id) => document.getElementById(id);
   var review = createReview($);
+  var updateHint = hintControl($("hint"), $("hint-message"));
   var analyze = analysisControls($, renderBoard);
   var games = [];
   var activeGame = 0;
@@ -11004,6 +11116,7 @@
     renderBoard();
   }
   function renderBoard() {
+    updateHint(selected);
     const chess = currentChess();
     const buf = boardMarkup(
       chess,

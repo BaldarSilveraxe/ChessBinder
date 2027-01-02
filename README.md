@@ -111,6 +111,14 @@ Play on from the marked position to add analysis. The heading appears only when 
 
 Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw and annotated PGN stop at the result, including the PGN block inside a project. The project stores the continuation separately with its starting FEN. ChessMarkdown and print include it as an indented line with variation diagram references. Removing the marker makes those moves part of PGN again. Use version 1.2.0 or newer to edit projects containing continuations.
 
+## Hint
+
+In ChessAnnotator, click **Hint** below the board to see one or two piece types for the side to move. Click again to hide the hint or cancel the search. Moving to another position clears the hint, including in variations. Use this for completed games and study.
+
+Stockfish runs locally on demand, even with automatic engine features off. It examines up to five moves at depth 12. The hint includes the best move’s piece type and the highest-ranked different type less than half a pawn behind, if available. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
+
+When the best score is a forced mate for either side, only lines with the same signed mate distance qualify. Castling shows a king and promotion shows a pawn. With one legal move the button says **One move**. Finished positions disable Hint. Hints never change the game or its exports.
+
 ## Board analysis
 
 In ChessAnnotator, choose **Options → Board Analysis**. Enable any combination for White and Black. Yellow rings skip pawns by default. Select **Include pawns in unprotected pieces** to show them for each side with Unprotected pieces enabled. Pawns always count as attackers and defenders and remain eligible for orange and red rings. **Clear All** resets all seven checkboxes. These controls work without Stockfish.
@@ -127,7 +135,7 @@ In **Options → Engine**, enable **Show evaluation bar** independently of the c
 
 ## Critical move review
 
-Use **Options → Engine** in ChessAnnotator for completed games and study. The engine starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.
+Use **Options → Engine** in ChessAnnotator for completed games and study. Automatic analysis starts only when enabled. Review is off by default. A neutral ◇ marks a move worth checking. The diamond is a passive indicator with no tooltip, score or click action. The engine never adds NAGs, displays best moves or changes exports.
 
 - Default threshold of 0.50 pawns for either player. Choose 0.25, 0.50, 0.75, 1.00, 1.50 or 2.00. The threshold is inclusive.
 - Mainline only by default. All lines includes nested variations. Current variation follows the selected branch from its first alternate move through its continuation. Select a nested alternative to switch to it.
