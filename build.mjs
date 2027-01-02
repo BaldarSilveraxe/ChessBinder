@@ -3,6 +3,14 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const read = (file) => readFileSync(file, "utf8");
+// Stamp only product labels, leaving third-party versions and licenses intact.
+const { version } = JSON.parse(read("package.json"));
+for (const page of ["about.html", "chessannotator.html", "chessmarkdown.html", "chessviewer.html"]) {
+  const html = read(page);
+  const updated = html.replace(/(<[^>]+ data-suite-version>)(v?)[^<]*/g,
+    (_, tag, prefix) => tag + prefix + version);
+  if (updated !== html) writeFileSync(page, updated);
+}
 const shapes = {};
 for (const piece of "KQRBNPkqrbnp") {
   const side = piece === piece.toUpperCase() ? "l" : "d";

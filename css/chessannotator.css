@@ -1304,7 +1304,7 @@ dialog pre {
   pointer-events: none;
 }
 
-.nav #hint {
+.nav #hint, .nav #hint-result {
   flex: 0 0 78px;
   display: inline-flex;
   align-items: center;
@@ -1313,11 +1313,12 @@ dialog pre {
   padding: 0 3px;
   font: 600 12px/1 system-ui, sans-serif;
 }
-.nav #hint[aria-pressed="true"] {
+.nav #hint[hidden], .nav #hint-result[hidden] { display: none; }
+.nav #hint-result {
   background: #e2efe9;
   color: #142338;
 }
-#hint svg { width: 22px; height: 22px; pointer-events: none; }
+#hint-result svg { width: 22px; height: 22px; pointer-events: none; }
 #hint-message {
   position: absolute;
   width: 1px;

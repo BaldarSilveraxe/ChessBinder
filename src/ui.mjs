@@ -86,7 +86,7 @@ import {
 } from "./export.mjs";
 
 const $ = (id) => document.getElementById(id);
-const updateHint = hintControl($("hint"), $("hint-message"), $("hint-context"), choose);
+const updateHint = hintControl($("hint"), $("hint-result"), $("hint-message"), $("hint-context"), choose);
 const review = createReview($, updateHint);
 const analyze = analysisControls($, renderBoard);
 let games = [],

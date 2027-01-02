@@ -14,7 +14,7 @@
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><span>♞</span> ChessAnnotator <small>v0.0.8</small></div>
+      <div class="brand"><span>♞</span> ChessAnnotator <small data-suite-version>v1.6.2</small></div>
       <nav class="menus">
         <details class="file-menu">
           <summary>File</summary>
@@ -169,7 +169,8 @@
               ><button data-action="prev" title="Previous move (Left)">◄</button
               ><button data-action="next" title="Next move (Right)">►</button
               ><button data-action="last" title="End of line">►|</button>
-              <button type="button" id="hint">Hint</button>
+              <button type="button" id="hint" disabled>Hint ↩</button>
+              <button type="button" id="hint-result" hidden></button>
               <span id="hint-message" role="status"></span>
             </div>
             <div class="position-info"><span id="position"></span><span id="hint-context"></span></div>
@@ -557,7 +558,7 @@
       <div class="actions"><button class="primary" data-action="close-dialog">Done</button></div>
     </dialog>
     <dialog id="help-dialog">
-      <h2>ChessAnnotator v0.0.8</h2>
+      <h2>ChessAnnotator <span data-suite-version>v1.6.2</span></h2>
       <p>
         A companion to ChessMarkdown. Open a single- or multi-game PGN,
         navigate moves, and annotate with standard numeric glyphs. To add a
@@ -597,10 +598,10 @@
         the display setting. Raw PGN, study annotations and headers stay unchanged.
       </p>
       <p>
-        For completed games and study, click Hint beneath the board to see one or two piece types in random order.
-        On a ◇ move, Hint ↶ steps back one move and suggests alternatives to the move played.
-        A single piece type can represent several moves. Click again to hide it or cancel a search.
-        Changing positions clears the hint. This works even with the evaluation bar and diamonds off.
+        Enable critical move indicators under Options → Engine. Select a move marked ◇ to enable Hint ↩.
+        It steps back one move and suggests one or two piece types for an alternative.
+        Click the clue to hide it or cancel a search. Changing positions also clears it.
+        The evaluation bar can stay off.
       </p>
       <p>
         Options → Board Analysis displays colored rings for either side without running Stockfish.
@@ -635,7 +636,7 @@
         resume autosaving.
       </p>
       <p>
-        Uses chess.js 1.4.0 for legal moves and ChessMarkdown v1.1.0 notation and
+        Uses chess.js 1.4.0 for legal moves and ChessMarkdown notation and
         artwork. See licenses.
       </p>
       <div class="actions">

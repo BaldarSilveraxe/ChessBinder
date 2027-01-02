@@ -1,3 +1,4 @@
+import release from "../../package.json" with { type: "json" };
 export const sample = [
   "---",
   "title: ChessMarkdown",
@@ -10,7 +11,7 @@ export const sample = [
   "---",
   "# ChessMarkdown",
   "",
-  "*Version 1.1.0 — User Guide and Feature Demonstration*",
+  "*Version " + release.version + " — User Guide and Feature Demonstration*",
   "",
   "## 1. Introduction",
   "",
@@ -567,7 +568,7 @@ export const sample = [
   "",
   "# 12. Current Limitations",
   "",
-  "ChessMarkdown Version 1.1.0 is a single-file publishing application with an embedded Markdown-it parser. External images require their source to be available. It creates static chess diagrams rather than playable boards. Use **File → Import Study** or **File → Import PGN** to convert games to editable text and diagrams. Keep the .cbpgn study for further analysis.",
+  "ChessMarkdown Version " + release.version + " is a single-file publishing application with an embedded Markdown-it parser. External images require their source to be available. It creates static chess diagrams rather than playable boards. Use **File → Import Study** or **File → Import PGN** to convert games to editable text and diagrams. Keep the .cbpgn study for further analysis.",
   "",
   "The current version supports single-column and two-column pages, with a fixed chess piece set, fixed board square colors, configurable annotation colors, and optional board coordinates. Diagram alignment, custom themes, and page-level footnotes are not implemented. Automatic endnotes and tables of contents are supported.",
   "",
@@ -579,7 +580,7 @@ export const sample = [
   "",
   "---",
   "",
-  "*Created with ChessMarkdown — Version 1.1.0.*",
+  "*Created with ChessMarkdown — Version " + release.version + ".*",
   "",
   "",
   "\\twocolumn",

@@ -8107,6 +8107,29 @@
     return label;
   }
 
+  // package.json
+  var package_default = {
+    name: "chessbinder",
+    version: "1.6.2",
+    private: true,
+    type: "module",
+    scripts: {
+      "update-openings": "node scripts/update-openings.mjs",
+      build: "node build.mjs && node scripts/samples.mjs",
+      test: "node --test tests/*.test.mjs",
+      "test:browser": "node tests/browser.mjs",
+      benchmark: "node tests/benchmark.mjs --incremental",
+      "benchmark:full": "node tests/benchmark.mjs"
+    },
+    dependencies: {
+      "chess.js": "1.4.0"
+    },
+    devDependencies: {
+      esbuild: "0.28.2",
+      playwright: "1.57.0"
+    }
+  };
+
   // src/shared/artwork.mjs
   var PIECE_NOTICE = 'Chess pieces by Cburnett, Wikimedia Commons (BSD 3-Clause)\n\nCopyright \xA9 The author\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nNeither the name of The author nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nThis software is provided by The author and contributors "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall The author and contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.\n';
   var SHAPES = {
@@ -8376,7 +8399,7 @@
 
   // src/shared/renderer.mjs
   var CONFIG = Object.freeze({
-    version: "1.1.0",
+    version: package_default.version,
     diagram: Object.freeze({
       min: 180,
       max: 700,
@@ -9562,7 +9585,7 @@
     "---",
     "# ChessMarkdown",
     "",
-    "*Version 1.1.0 \u2014 User Guide and Feature Demonstration*",
+    "*Version " + package_default.version + " \u2014 User Guide and Feature Demonstration*",
     "",
     "## 1. Introduction",
     "",
@@ -10119,7 +10142,7 @@
     "",
     "# 12. Current Limitations",
     "",
-    "ChessMarkdown Version 1.1.0 is a single-file publishing application with an embedded Markdown-it parser. External images require their source to be available. It creates static chess diagrams rather than playable boards. Use **File \u2192 Import Study** or **File \u2192 Import PGN** to convert games to editable text and diagrams. Keep the .cbpgn study for further analysis.",
+    "ChessMarkdown Version " + package_default.version + " is a single-file publishing application with an embedded Markdown-it parser. External images require their source to be available. It creates static chess diagrams rather than playable boards. Use **File \u2192 Import Study** or **File \u2192 Import PGN** to convert games to editable text and diagrams. Keep the .cbpgn study for further analysis.",
     "",
     "The current version supports single-column and two-column pages, with a fixed chess piece set, fixed board square colors, configurable annotation colors, and optional board coordinates. Diagram alignment, custom themes, and page-level footnotes are not implemented. Automatic endnotes and tables of contents are supported.",
     "",
@@ -10131,7 +10154,7 @@
     "",
     "---",
     "",
-    "*Created with ChessMarkdown \u2014 Version 1.1.0.*",
+    "*Created with ChessMarkdown \u2014 Version " + package_default.version + ".*",
     "",
     "",
     "\\twocolumn",

@@ -28,27 +28,19 @@ export function alternatives(lines, played) {
   return lines.filter(line => line.move !== excluded).slice(0, 5);
 }
 
-export function hintControl(button, message, context, choose) {
-  const ordinary = new WeakMap();
+export function hintControl(trigger, button, message, context, choose) {
   const retries = new WeakMap();
-  let position, search, critical = false;
-  function idle() {
-    button.textContent = critical ? "Hint ↶" : "Hint";
-    button.title = critical
-      ? "Step back and get a hint for an alternative move."
-      : "Suggest a piece type";
-    button.setAttribute("aria-label", critical ? "Hint: find an alternative move" : "Hint");
-    button.disabled = !critical && new Chess(position.fen).isGameOver();
-    if (button.disabled) button.title = "No hint for a finished position";
-  }
+  let position, search;
   function clear() {
     search?.stop();
     search = null;
     context.textContent = "";
-    if (position) idle();
-    button.setAttribute("aria-pressed", "false");
     message.textContent = "";
+    button.hidden = true;
+    button.replaceChildren();
+    trigger.hidden = false;
   }
+  button.onclick = clear;
   function show(types, side) {
     const label = types.map(t => names[t]).join(" or ");
     button.innerHTML = types.map(t => {
@@ -59,19 +51,16 @@ export function hintControl(button, message, context, choose) {
     button.setAttribute("aria-label", button.title);
     message.textContent = "Hint: " + label;
   }
-  button.onclick = async () => {
-    if (button.getAttribute("aria-pressed") === "true") return clear();
-    const played = critical ? position : null;
-    if (played) {
-      choose(played.parent);
-      context.textContent = " · Find an alternative to " + moveName(played);
-    }
-    const node = position;
-    const cache = played ? retries : ordinary;
-    const key = played || node;
+  trigger.onclick = async () => {
+    if (trigger.disabled || trigger.hidden || !position?.parent) return;
+    const played = position;
+    const node = played.parent;
+    choose(node);
+    context.textContent = " · Find an alternative to " + moveName(played);
+    trigger.hidden = true;
+    button.hidden = false;
     const chess = new Chess(node.fen);
     const moves = chess.moves({ verbose: true });
-    button.setAttribute("aria-pressed", "true");
     if (moves.length === 1) {
       button.textContent = "One move";
       button.title = "Only one legal move. Click to hide.";
@@ -79,7 +68,7 @@ export function hintControl(button, message, context, choose) {
       message.textContent = "Only one legal move.";
       return;
     }
-    if (cache.has(key)) return show(cache.get(key), chess.turn());
+    if (retries.has(played)) return show(retries.get(played), chess.turn());
     button.textContent = "Thinking…";
     button.title = "Cancel hint";
     button.setAttribute("aria-label", button.title);
@@ -89,10 +78,10 @@ export function hintControl(button, message, context, choose) {
       job = search = stockfish();
       await job.start();
       // Ask for an extra line so removing the played move still leaves up to five.
-      const lines = await job.candidates(node.fen, Math.min(played ? 6 : 5, moves.length));
+      const lines = await job.candidates(node.fen, Math.min(6, moves.length));
       if (job !== search) return;
-      const types = hintTypes(moves, played ? alternatives(lines, played.move) : lines);
-      cache.set(key, types);
+      const types = hintTypes(moves, alternatives(lines, played.move));
+      retries.set(played, types);
       show(types, chess.turn());
     } catch {
       if (job !== search && job) return;
@@ -109,14 +98,11 @@ export function hintControl(button, message, context, choose) {
   };
   window.addEventListener("pagehide", clear);
   return (node, marked) => {
-    const alternative = Boolean(marked && node.parent);
-    if (node !== position) {
-      position = node;
-      critical = alternative;
-      clear();
-    } else if (critical !== alternative) {
-      critical = alternative;
-      if (button.getAttribute("aria-pressed") !== "true") idle();
-    }
+    if (node !== position) clear();
+    position = node;
+    trigger.disabled = !marked || !node.parent;
+    trigger.title = trigger.disabled
+      ? "Select a move marked ◇ to get a hint."
+      : "Step back and get a hint for an alternative move.";
   };
 }

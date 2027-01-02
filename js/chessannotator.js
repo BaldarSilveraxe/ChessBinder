@@ -8216,6 +8216,29 @@
     return label;
   }
 
+  // package.json
+  var package_default = {
+    name: "chessbinder",
+    version: "1.6.2",
+    private: true,
+    type: "module",
+    scripts: {
+      "update-openings": "node scripts/update-openings.mjs",
+      build: "node build.mjs && node scripts/samples.mjs",
+      test: "node --test tests/*.test.mjs",
+      "test:browser": "node tests/browser.mjs",
+      benchmark: "node tests/benchmark.mjs --incremental",
+      "benchmark:full": "node tests/benchmark.mjs"
+    },
+    dependencies: {
+      "chess.js": "1.4.0"
+    },
+    devDependencies: {
+      esbuild: "0.28.2",
+      playwright: "1.57.0"
+    }
+  };
+
   // src/shared/artwork.mjs
   var PIECE_NOTICE = 'Chess pieces by Cburnett, Wikimedia Commons (BSD 3-Clause)\n\nCopyright \xA9 The author\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nNeither the name of The author nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nThis software is provided by The author and contributors "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall The author and contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.\n';
   var SHAPES = {
@@ -8485,7 +8508,7 @@
 
   // src/shared/renderer.mjs
   var CONFIG = Object.freeze({
-    version: "1.1.0",
+    version: package_default.version,
     diagram: Object.freeze({
       min: 180,
       max: 700,
@@ -10040,25 +10063,19 @@
     const excluded = played.from + played.to + (played.promotion || "");
     return lines.filter((line) => line.move !== excluded).slice(0, 5);
   }
-  function hintControl(button2, message, context, choose2) {
-    const ordinary = /* @__PURE__ */ new WeakMap();
+  function hintControl(trigger, button2, message, context, choose2) {
     const retries = /* @__PURE__ */ new WeakMap();
-    let position, search, critical = false;
-    function idle() {
-      button2.textContent = critical ? "Hint \u21B6" : "Hint";
-      button2.title = critical ? "Step back and get a hint for an alternative move." : "Suggest a piece type";
-      button2.setAttribute("aria-label", critical ? "Hint: find an alternative move" : "Hint");
-      button2.disabled = !critical && new Chess(position.fen).isGameOver();
-      if (button2.disabled) button2.title = "No hint for a finished position";
-    }
+    let position, search;
     function clear() {
       search?.stop();
       search = null;
       context.textContent = "";
-      if (position) idle();
-      button2.setAttribute("aria-pressed", "false");
       message.textContent = "";
+      button2.hidden = true;
+      button2.replaceChildren();
+      trigger.hidden = false;
     }
+    button2.onclick = clear;
     function show(types, side) {
       const label = types.map((t) => names[t]).join(" or ");
       button2.innerHTML = types.map((t) => {
@@ -10069,19 +10086,16 @@
       button2.setAttribute("aria-label", button2.title);
       message.textContent = "Hint: " + label;
     }
-    button2.onclick = async () => {
-      if (button2.getAttribute("aria-pressed") === "true") return clear();
-      const played = critical ? position : null;
-      if (played) {
-        choose2(played.parent);
-        context.textContent = " \xB7 Find an alternative to " + moveName(played);
-      }
-      const node3 = position;
-      const cache2 = played ? retries : ordinary;
-      const key3 = played || node3;
+    trigger.onclick = async () => {
+      if (trigger.disabled || trigger.hidden || !position?.parent) return;
+      const played = position;
+      const node3 = played.parent;
+      choose2(node3);
+      context.textContent = " \xB7 Find an alternative to " + moveName(played);
+      trigger.hidden = true;
+      button2.hidden = false;
       const chess = new Chess(node3.fen);
       const moves = chess.moves({ verbose: true });
-      button2.setAttribute("aria-pressed", "true");
       if (moves.length === 1) {
         button2.textContent = "One move";
         button2.title = "Only one legal move. Click to hide.";
@@ -10089,7 +10103,7 @@
         message.textContent = "Only one legal move.";
         return;
       }
-      if (cache2.has(key3)) return show(cache2.get(key3), chess.turn());
+      if (retries.has(played)) return show(retries.get(played), chess.turn());
       button2.textContent = "Thinking\u2026";
       button2.title = "Cancel hint";
       button2.setAttribute("aria-label", button2.title);
@@ -10098,10 +10112,10 @@
       try {
         job = search = stockfish();
         await job.start();
-        const lines = await job.candidates(node3.fen, Math.min(played ? 6 : 5, moves.length));
+        const lines = await job.candidates(node3.fen, Math.min(6, moves.length));
         if (job !== search) return;
-        const types = hintTypes(moves, played ? alternatives(lines, played.move) : lines);
-        cache2.set(key3, types);
+        const types = hintTypes(moves, alternatives(lines, played.move));
+        retries.set(played, types);
         show(types, chess.turn());
       } catch {
         if (job !== search && job) return;
@@ -10118,15 +10132,10 @@
     };
     window.addEventListener("pagehide", clear);
     return (node3, marked) => {
-      const alternative = Boolean(marked && node3.parent);
-      if (node3 !== position) {
-        position = node3;
-        critical = alternative;
-        clear();
-      } else if (critical !== alternative) {
-        critical = alternative;
-        if (button2.getAttribute("aria-pressed") !== "true") idle();
-      }
+      if (node3 !== position) clear();
+      position = node3;
+      trigger.disabled = !marked || !node3.parent;
+      trigger.title = trigger.disabled ? "Select a move marked \u25C7 to get a hint." : "Step back and get a hint for an alternative move.";
     };
   }
 
@@ -10751,7 +10760,7 @@
   if (window === window.top)
     document.querySelectorAll('[data-action^="send-"]').forEach((button2) => button2.remove());
   var $ = (id) => document.getElementById(id);
-  var updateHint = hintControl($("hint"), $("hint-message"), $("hint-context"), choose);
+  var updateHint = hintControl($("hint"), $("hint-result"), $("hint-message"), $("hint-context"), choose);
   var review = createReview($, updateHint);
   var analyze = analysisControls($, renderBoard);
   var games = [];
