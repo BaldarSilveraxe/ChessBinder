@@ -648,12 +648,16 @@ try {
     assert.equal(await count(), 3);
     await action("redo");
     assert.equal(await count(), 2);
-    await load('[SetUp "1"]\n[FEN "1r3r1k/8/8/8/1N1R1N2/8/8/K7 w - - 0 1"]\n\n*');
+    await load('[SetUp "1"]\n[FEN "1r3r1k/8/8/8/1N1R1N2/8/7P/K7 w - - 0 1"]\n\n*');
     await action("board-analysis");
-    const checks = a.locator("#analysis-settings input");
+    const checks = a.locator("#analysis-settings table input");
     assert.equal(await checks.count(), 6);
     assert.equal(await a.locator("#analysis-settings input:checked").count(), 0);
     for (const check of await checks.all()) await check.check();
+    const pawn = a.locator('#board .analysis-loose[data-square="h2"]');
+    assert.equal(await pawn.count(), 0);
+    await a.locator("#loose-pawns").check();
+    assert.equal(await pawn.count(), 1);
     const overloaded = a.locator('#board .analysis-over[data-square="d4"]');
     assert.equal(await overloaded.count(), 1);
     await a.locator("#analysis-settings .primary").click();
@@ -662,6 +666,7 @@ try {
     await action("flip");
     await action("board-analysis");
     await a.locator("#clear-analysis").click();
+    assert.equal(await a.locator("#analysis-settings input:checked").count(), 0);
     assert.equal(await a.locator('#board [class*="analysis-"]').count(), 0);
     await a.locator("#analysis-settings .primary").click();
     // Use the actual single-threaded engine in both hosted and file: modes.

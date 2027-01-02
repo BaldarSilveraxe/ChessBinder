@@ -526,7 +526,8 @@
           <tr><th scope="row"><span class="key-over"></span>Potentially overloaded defenders</th><td><input type="checkbox" value="w-over" aria-label="White potentially overloaded defenders"></td><td><input type="checkbox" value="b-over" aria-label="Black potentially overloaded defenders"></td></tr>
         </tbody>
       </table>
-      <p>Yellow marks pieces without a defender. Orange marks more attackers than defenders. Red marks the only defender of two or more attacked pieces.</p>
+      <p><label><input type="checkbox" id="loose-pawns" value="loose-pawns"> Include pawns in unprotected pieces</label></p>
+      <p>Yellow marks pieces without a defender. The pawn option affects only yellow rings for either side. Orange marks more attackers than defenders. Red marks the only defender of two or more attacked pieces.</p>
       <p>Red takes priority over orange, then yellow. These counts include pawns and pinned pieces. Kings can defend but never receive rings. Check the tactics before drawing conclusions.</p>
       <p id="analysis-warning" hidden>Preferences could not be saved in this browser.</p>
       <div class="actions"><button id="clear-analysis">Clear All</button><button class="primary" data-action="close-dialog">Done</button></div>

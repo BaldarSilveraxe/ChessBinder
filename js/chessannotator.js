@@ -10006,7 +10006,7 @@
       const { color, square } = piece;
       const defenders = chess.attackers(square, color);
       const attacks = chess.attackers(square, color === "w" ? "b" : "w").length;
-      if (!defenders.length && enabled.has(color + "-loose"))
+      if (!defenders.length && enabled.has(color + "-loose") && (piece.type !== "p" || enabled.has("loose-pawns")))
         marks.set(square, "loose");
       if (attacks > defenders.length && enabled.has(color + "-under"))
         marks.set(square, "under");
