@@ -9254,8 +9254,8 @@
         const reference = !main && node3.marker && onVariationDiagram;
         if (reference)
           addComment("See Diagram V" + onVariationDiagram(node3) + ".");
-        const alternatives = siblings ? node3.parent.children.slice(1) : [];
-        for (const alternative of alternatives) {
+        const alternatives2 = siblings ? node3.parent.children.slice(1) : [];
+        for (const alternative of alternatives2) {
           const start = lines.length;
           line(alternative, false, false);
           lines[start] = "(" + lines[start];
@@ -9273,7 +9273,7 @@
           else lines[lines.length - 1] += ")";
           return;
         }
-        pair = white && !marked && !reference && !opening && !visibleComment(node3.after) && !alternatives.length;
+        pair = white && !marked && !reference && !opening && !visibleComment(node3.after) && !alternatives2.length;
         node3 = node3.children[0];
         siblings = true;
       }
@@ -9798,7 +9798,7 @@
 
   // src/review.mjs
   var key2 = "chessBinder.review.v1";
-  function createReview($2) {
+  function createReview($2, updateHint2) {
     const enabled = $2("review-enabled"), threshold = $2("review-threshold"), depth = $2("review-depth"), scope = $2("review-scope"), progress = reviewProgress($2("review-progress"));
     for (const cp of thresholds)
       threshold.add(new Option((cp / 100).toFixed(2) + " pawns", String(cp)));
@@ -9821,6 +9821,7 @@
       if (!button2) return;
       const result = results.get(n);
       const show = enabled.checked && meets(result, Number(threshold.value));
+      if (n === selected2) updateHint2(n, show);
       const existing = button2.nextElementSibling;
       if (existing?.classList.contains("review-diamond")) {
         if (!show) existing.remove();
@@ -9880,6 +9881,7 @@
     function refresh(game, position) {
       root2 = game;
       selected2 = position;
+      if (selected2) updateHint2(selected2, false);
       if (!enabled.checked || !root2) {
         stop();
         buttons.clear();
@@ -10034,15 +10036,26 @@
     if (!types.length) throw Error("No candidates");
     return types.length === 2 && random() < 0.5 ? types.reverse() : types;
   }
-  function hintControl(button2, message) {
-    const cache2 = /* @__PURE__ */ new WeakMap();
-    let position, search;
+  function alternatives(lines, played) {
+    const excluded = played.from + played.to + (played.promotion || "");
+    return lines.filter((line) => line.move !== excluded).slice(0, 5);
+  }
+  function hintControl(button2, message, context, choose2) {
+    const ordinary = /* @__PURE__ */ new WeakMap();
+    const retries = /* @__PURE__ */ new WeakMap();
+    let position, search, critical = false;
+    function idle() {
+      button2.textContent = critical ? "Hint \u21B6" : "Hint";
+      button2.title = critical ? "Step back and get a hint for an alternative move." : "Suggest a piece type";
+      button2.setAttribute("aria-label", critical ? "Hint: find an alternative move" : "Hint");
+      button2.disabled = !critical && new Chess(position.fen).isGameOver();
+      if (button2.disabled) button2.title = "No hint for a finished position";
+    }
     function clear() {
       search?.stop();
       search = null;
-      button2.textContent = "Hint";
-      button2.title = "Suggest a piece type";
-      button2.setAttribute("aria-label", "Hint");
+      context.textContent = "";
+      if (position) idle();
       button2.setAttribute("aria-pressed", "false");
       message.textContent = "";
     }
@@ -10058,7 +10071,14 @@
     }
     button2.onclick = async () => {
       if (button2.getAttribute("aria-pressed") === "true") return clear();
+      const played = critical ? position : null;
+      if (played) {
+        choose2(played.parent);
+        context.textContent = " \xB7 Find an alternative to " + moveName(played);
+      }
       const node3 = position;
+      const cache2 = played ? retries : ordinary;
+      const key3 = played || node3;
       const chess = new Chess(node3.fen);
       const moves = chess.moves({ verbose: true });
       button2.setAttribute("aria-pressed", "true");
@@ -10069,7 +10089,7 @@
         message.textContent = "Only one legal move.";
         return;
       }
-      if (cache2.has(node3)) return show(cache2.get(node3), chess.turn());
+      if (cache2.has(key3)) return show(cache2.get(key3), chess.turn());
       button2.textContent = "Thinking\u2026";
       button2.title = "Cancel hint";
       button2.setAttribute("aria-label", button2.title);
@@ -10078,10 +10098,10 @@
       try {
         job = search = stockfish();
         await job.start();
-        const lines = await job.candidates(node3.fen, Math.min(5, moves.length));
+        const lines = await job.candidates(node3.fen, Math.min(played ? 6 : 5, moves.length));
         if (job !== search) return;
-        const types = hintTypes(moves, lines);
-        cache2.set(node3, types);
+        const types = hintTypes(moves, played ? alternatives(lines, played.move) : lines);
+        cache2.set(key3, types);
         show(types, chess.turn());
       } catch {
         if (job !== search && job) return;
@@ -10097,13 +10117,16 @@
       }
     };
     window.addEventListener("pagehide", clear);
-    return (node3) => {
-      if (node3 === position) return;
-      clear();
-      position = node3;
-      const chess = new Chess(node3.fen);
-      button2.disabled = chess.isGameOver();
-      if (button2.disabled) button2.title = "No hint for a finished position";
+    return (node3, marked) => {
+      const alternative = Boolean(marked && node3.parent);
+      if (node3 !== position) {
+        position = node3;
+        critical = alternative;
+        clear();
+      } else if (critical !== alternative) {
+        critical = alternative;
+        if (button2.getAttribute("aria-pressed") !== "true") idle();
+      }
     };
   }
 
@@ -10728,8 +10751,8 @@
   if (window === window.top)
     document.querySelectorAll('[data-action^="send-"]').forEach((button2) => button2.remove());
   var $ = (id) => document.getElementById(id);
-  var review = createReview($);
-  var updateHint = hintControl($("hint"), $("hint-message"));
+  var updateHint = hintControl($("hint"), $("hint-message"), $("hint-context"), choose);
+  var review = createReview($, updateHint);
   var analyze = analysisControls($, renderBoard);
   var games = [];
   var activeGame = 0;
@@ -11116,7 +11139,6 @@
     renderBoard();
   }
   function renderBoard() {
-    updateHint(selected);
     const chess = currentChess();
     const buf = boardMarkup(
       chess,

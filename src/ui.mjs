@@ -86,8 +86,8 @@ import {
 } from "./export.mjs";
 
 const $ = (id) => document.getElementById(id);
-const review = createReview($);
-const updateHint = hintControl($("hint"), $("hint-message"));
+const updateHint = hintControl($("hint"), $("hint-message"), $("hint-context"), choose);
+const review = createReview($, updateHint);
 const analyze = analysisControls($, renderBoard);
 let games = [],
   activeGame = 0,
@@ -525,7 +525,6 @@ function boardSquare(square, promotion) {
   renderBoard();
 }
 function renderBoard() {
-  updateHint(selected);
   const chess = currentChess();
   const buf = boardMarkup(chess, picked, orientation, selected, options,
     analyze(chess, root, selected, orientation));
