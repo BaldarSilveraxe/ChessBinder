@@ -169,11 +169,8 @@
               ><button data-action="prev" title="Previous move (Left)">◄</button
               ><button data-action="next" title="Next move (Right)">►</button
               ><button data-action="last" title="End of line">►|</button>
-              <button type="button" id="hint" disabled>Hint ↩</button>
-              <button type="button" id="hint-result" hidden></button>
-              <span id="hint-message" role="status"></span>
             </div>
-            <div class="position-info"><span id="position"></span><span id="hint-context"></span></div>
+            <div class="position-info"><span id="position"></span></div>
           </div>
           <div class="move-pane">
             <h3>Move tree</h3>
@@ -183,7 +180,13 @@
         </div>
         <section class="annotation">
           <div class="section-title">
-            <span id="selected-label">Starting position</span>
+            <div class="move-heading">
+              <span id="selected-label">Starting position</span>
+              <button type="button" id="hint" disabled>Hint ↩</button>
+              <button type="button" id="hint-result" hidden></button>
+              <span id="hint-message" role="status"></span>
+              <span id="hint-context"></span>
+            </div>
             <div class="toolbar">
               <button data-action="promote" id="promote">Promote line</button
               ><button

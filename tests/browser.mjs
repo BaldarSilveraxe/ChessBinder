@@ -188,6 +188,15 @@ try {
       }),
       "Comment editor must fit on a laptop display",
     );
+    await page.setViewportSize({ width: 1366, height: 657 });
+    assert.equal(await a.locator(".nav button").count(), 4);
+    assert.equal(await a.locator("#selected-label + #hint").count(), 1);
+    assert(await a.locator("#after").evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.height >= 70 && box.bottom <= Math.min(innerHeight,
+        el.closest(".left").getBoundingClientRect().bottom);
+    }), "Hint must leave the full comment box visible at 1366×657");
+    await page.setViewportSize({ width: 1366, height: 768 });
     const show = a.locator("#show-openings");
     const publish = a.locator("#export-openings");
     const note = a.locator("#opening-note");
