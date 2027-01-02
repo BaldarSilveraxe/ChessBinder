@@ -734,6 +734,16 @@ try {
     assert.equal(await a.locator("dialog[open]").count(), 0);
     assert.equal(await a.locator("#selected-label").textContent(), selection);
     assert.equal(await flag.count(), 1);
+    await a.locator("#tree button.move").filter({ hasText: "g4" }).first().click();
+    assert.equal(await hint.innerText(), "Hint ↶");
+    assert.equal(await hint.getAttribute("title"), "Step back and get a hint for an alternative move.");
+    await hint.click();
+    assert.equal(await a.locator("#tree .move.selected").innerText(), "e5");
+    assert.match(await a.locator("#hint-context").innerText(), /alternative to 2\. g4/);
+    await hint.locator("svg").first().waitFor({ timeout: 60000 });
+    await action("next");
+    assert.equal(await a.locator("#hint-context").innerText(), "");
+    assert.equal(await hint.innerText(), "Hint ↶");
     assert.equal(await a.locator("#output-text").textContent(), original);
     await action("engine");
     await a.locator("#review-threshold").selectOption("200");

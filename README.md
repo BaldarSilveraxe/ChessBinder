@@ -115,6 +115,8 @@ Save **ChessBinder PGN study (.cbpgn)** to keep everything together. Both raw an
 
 In ChessAnnotator, click **Hint** below the board to see one or two piece types for the side to move. Click again to hide the hint or cancel the search. Moving to another position clears the hint, including in variations. Use this for completed games and study.
 
+When you select a move marked ◇, the button reads **Hint ↶**. Click it to step back one move within that line. The caption names the move to reconsider. The hint excludes that exact move, but the same piece can still have a good alternative. The diamond itself stays passive. Hiding the clue leaves you at the earlier position.
+
 Stockfish runs locally on demand, even with automatic engine features off. It examines up to five moves at depth 12. The hint includes the best move’s piece type and the highest-ranked different type less than half a pawn behind, if available. The order is random and stays stable for that position. A single icon can represent several moves. It does not tell you which piece to move or where to move it.
 
 When the best score is a forced mate for either side, only lines with the same signed mate distance qualify. Castling shows a king and promotion shows a pawn. With one legal move the button says **One move**. Finished positions disable Hint. Hints never change the game or its exports.

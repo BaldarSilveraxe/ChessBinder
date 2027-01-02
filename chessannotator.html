@@ -172,7 +172,7 @@
               <button type="button" id="hint">Hint</button>
               <span id="hint-message" role="status"></span>
             </div>
-            <div class="position-info" id="position"></div>
+            <div class="position-info"><span id="position"></span><span id="hint-context"></span></div>
           </div>
           <div class="move-pane">
             <h3>Move tree</h3>
@@ -598,6 +598,7 @@
       </p>
       <p>
         For completed games and study, click Hint beneath the board to see one or two piece types in random order.
+        On a ◇ move, Hint ↶ steps back one move and suggests alternatives to the move played.
         A single piece type can represent several moves. Click again to hide it or cancel a search.
         Changing positions clears the hint. This works even with the evaluation bar and diamonds off.
       </p>

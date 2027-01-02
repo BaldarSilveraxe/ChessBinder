@@ -1,3 +1,4 @@
+import { moveName } from "./game-tree.mjs";
 import { Chess } from "chess.js";
 import { stockfish } from "./engine.mjs";
 import { SHAPES } from "./shared/artwork.mjs";
@@ -22,15 +23,29 @@ export function hintTypes(moves, candidates, random = Math.random) {
   return types.length === 2 && random() < 0.5 ? types.reverse() : types;
 }
 
-export function hintControl(button, message) {
-  const cache = new WeakMap();
-  let position, search;
+export function alternatives(lines, played) {
+  const excluded = played.from + played.to + (played.promotion || "");
+  return lines.filter(line => line.move !== excluded).slice(0, 5);
+}
+
+export function hintControl(button, message, context, choose) {
+  const ordinary = new WeakMap();
+  const retries = new WeakMap();
+  let position, search, critical = false;
+  function idle() {
+    button.textContent = critical ? "Hint ↶" : "Hint";
+    button.title = critical
+      ? "Step back and get a hint for an alternative move."
+      : "Suggest a piece type";
+    button.setAttribute("aria-label", critical ? "Hint: find an alternative move" : "Hint");
+    button.disabled = !critical && new Chess(position.fen).isGameOver();
+    if (button.disabled) button.title = "No hint for a finished position";
+  }
   function clear() {
     search?.stop();
     search = null;
-    button.textContent = "Hint";
-    button.title = "Suggest a piece type";
-    button.setAttribute("aria-label", "Hint");
+    context.textContent = "";
+    if (position) idle();
     button.setAttribute("aria-pressed", "false");
     message.textContent = "";
   }
@@ -46,7 +61,14 @@ export function hintControl(button, message) {
   }
   button.onclick = async () => {
     if (button.getAttribute("aria-pressed") === "true") return clear();
+    const played = critical ? position : null;
+    if (played) {
+      choose(played.parent);
+      context.textContent = " · Find an alternative to " + moveName(played);
+    }
     const node = position;
+    const cache = played ? retries : ordinary;
+    const key = played || node;
     const chess = new Chess(node.fen);
     const moves = chess.moves({ verbose: true });
     button.setAttribute("aria-pressed", "true");
@@ -57,7 +79,7 @@ export function hintControl(button, message) {
       message.textContent = "Only one legal move.";
       return;
     }
-    if (cache.has(node)) return show(cache.get(node), chess.turn());
+    if (cache.has(key)) return show(cache.get(key), chess.turn());
     button.textContent = "Thinking…";
     button.title = "Cancel hint";
     button.setAttribute("aria-label", button.title);
@@ -66,10 +88,11 @@ export function hintControl(button, message) {
     try {
       job = search = stockfish();
       await job.start();
-      const lines = await job.candidates(node.fen, Math.min(5, moves.length));
+      // Ask for an extra line so removing the played move still leaves up to five.
+      const lines = await job.candidates(node.fen, Math.min(played ? 6 : 5, moves.length));
       if (job !== search) return;
-      const types = hintTypes(moves, lines);
-      cache.set(node, types);
+      const types = hintTypes(moves, played ? alternatives(lines, played.move) : lines);
+      cache.set(key, types);
       show(types, chess.turn());
     } catch {
       if (job !== search && job) return;
@@ -85,12 +108,15 @@ export function hintControl(button, message) {
     }
   };
   window.addEventListener("pagehide", clear);
-  return node => {
-    if (node === position) return;
-    clear();
-    position = node;
-    const chess = new Chess(node.fen);
-    button.disabled = chess.isGameOver();
-    if (button.disabled) button.title = "No hint for a finished position";
+  return (node, marked) => {
+    const alternative = Boolean(marked && node.parent);
+    if (node !== position) {
+      position = node;
+      critical = alternative;
+      clear();
+    } else if (critical !== alternative) {
+      critical = alternative;
+      if (button.getAttribute("aria-pressed") !== "true") idle();
+    }
   };
 }

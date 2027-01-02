@@ -2,7 +2,7 @@ import { reviewProgress } from "./review-progress.mjs";
 import { evaluator } from "./evaluator.mjs";
 import { meets, reviewNodes, setupDepth, thresholds } from "./engine.mjs";
 const key = "chessBinder.review.v1";
-export function createReview($) {
+export function createReview($, updateHint) {
   const enabled = $("review-enabled"),
     threshold = $("review-threshold"),
     depth = $("review-depth"),
@@ -34,6 +34,7 @@ export function createReview($) {
     if (!button) return;
     const result = results.get(n);
     const show = enabled.checked && meets(result, Number(threshold.value));
+    if (n === selected) updateHint(n, show);
     const existing = button.nextElementSibling;
     if (existing?.classList.contains("review-diamond")) {
       if (!show) existing.remove();
@@ -93,6 +94,7 @@ export function createReview($) {
   function refresh(game, position) {
     root = game;
     selected = position;
+    if (selected) updateHint(selected, false);
     if (!enabled.checked || !root) {
       stop();
       buttons.clear();
